@@ -19,28 +19,46 @@
   <script src="libs/html2pdf.bundle.min.js"></script>
 </head>
 <body>
-  <!-- ================= KULLANICI GİRİŞ PANELİ (LOGIN SCREEN) ================= -->
+  <!-- ================= KULLANICI GİRİŞ & ÜYELİK PANELİ (LOGIN / REGISTER SCREEN) ================= -->
   <div id="login-overlay" class="login-overlay no-print">
     <div class="login-card">
       <div class="login-header">
         <div class="login-logo">🏛️</div>
         <h2 class="login-title">Pansiyon Belletmen Nöbet Sistemi</h2>
-        <p class="login-subtitle">Devam etmek için kullanıcı adınız ve şifrenizle giriş yapın</p>
+        <p class="login-subtitle" id="auth-card-subtitle">Devam etmek için kullanıcı adınız / e-postanız ve şifrenizle giriş yapın</p>
         <div id="login-cloud-status" class="cloud-status-pill cloud-checking">⏳ Sunucu kontrol ediliyor...</div>
       </div>
 
-      <form id="login-form" class="login-form" autocomplete="off">
+      <!-- Giriş / Üye Ol Sekme Seçici -->
+      <div class="auth-mode-tabs" role="tablist">
+        <button type="button" id="btn-auth-tab-login" class="auth-mode-tab active" role="tab" aria-selected="true">
+          🔐 Giriş Yap
+        </button>
+        <button type="button" id="btn-auth-tab-register" class="auth-mode-tab" role="tab" aria-selected="false">
+          📝 Üye Ol
+        </button>
+      </div>
+
+      <!-- 1. GİRİŞ FORMU -->
+      <form id="login-form" class="login-form" autocomplete="on">
         <div class="form-group">
-          <label for="login-username" class="form-label">Kullanıcı Adı:</label>
-          <input type="text" id="login-username" class="form-control form-control-lg" placeholder="Kullanıcı adınızı girin" required autofocus>
+          <label for="login-username" class="form-label">Kullanıcı Adı veya E-posta:</label>
+          <input type="text" id="login-username" class="form-control form-control-lg" placeholder="Kullanıcı adı veya e-posta adresiniz" required autofocus autocomplete="username">
         </div>
 
         <div class="form-group">
           <label for="login-password" class="form-label">Şifre:</label>
           <div class="password-input-wrap">
-            <input type="password" id="login-password" class="form-control form-control-lg" placeholder="Şifrenizi girin" required>
+            <input type="password" id="login-password" class="form-control form-control-lg" placeholder="Şifrenizi girin" required autocomplete="current-password">
             <button type="button" id="btn-toggle-login-pass" class="btn-toggle-pass" title="Şifreyi Göster/Gizle">👁️</button>
           </div>
+        </div>
+
+        <div class="login-remember-row">
+          <label class="login-remember-label" for="login-remember">
+            <input type="checkbox" id="login-remember">
+            <span>Beni Hatırla <small>(Sonraki açılışta kullanıcı adı ve şifreyi otomatik doldur)</small></span>
+          </label>
         </div>
 
         <div id="login-error-box" class="login-error-box" style="display: none;"></div>
@@ -48,10 +66,65 @@
         <button type="submit" id="btn-login-submit" class="btn btn-primary login-submit-btn">
           🔐 Giriş Yap
         </button>
+
+        <div class="auth-switch-hint">
+          Henüz hesabınız yok mu?
+          <button type="button" id="btn-switch-to-register" class="auth-switch-link">Hemen Üye Olun →</button>
+        </div>
+      </form>
+
+      <!-- 2. YENİ ÜYELİK FORMU -->
+      <form id="register-form" class="login-form" style="display: none;" autocomplete="on">
+        <div class="form-group">
+          <label for="reg-fullname" class="form-label">Adı Soyadı:</label>
+          <input type="text" id="reg-fullname" class="form-control" placeholder="Örn: Ahmet Yılmaz" required autocomplete="name">
+        </div>
+
+        <div class="form-group">
+          <label for="reg-school" class="form-label">Okul Adı:</label>
+          <input type="text" id="reg-school" class="form-control" placeholder="Örn: Atatürk Anadolu Lisesi" required autocomplete="organization">
+        </div>
+
+        <div class="form-group">
+          <label for="reg-email" class="form-label">E-posta Adresi:</label>
+          <input type="email" id="reg-email" class="form-control" placeholder="Örn: ahmet@okul.edu.tr" required autocomplete="email">
+        </div>
+
+        <div class="form-row" style="margin-bottom: 12px;">
+          <div class="form-group col-6" style="margin-bottom: 0;">
+            <label for="reg-password" class="form-label">Şifre:</label>
+            <div class="password-input-wrap">
+              <input type="password" id="reg-password" class="form-control" placeholder="En az 4 karakter" required minlength="4" autocomplete="new-password">
+              <button type="button" id="btn-toggle-reg-pass" class="btn-toggle-pass" title="Şifreyi Göster/Gizle">👁️</button>
+            </div>
+          </div>
+          <div class="form-group col-6" style="margin-bottom: 0;">
+            <label for="reg-password-confirm" class="form-label">Şifre (Tekrar):</label>
+            <input type="password" id="reg-password-confirm" class="form-control" placeholder="Şifreyi tekrar girin" required minlength="4" autocomplete="new-password">
+          </div>
+        </div>
+
+        <div class="login-remember-row">
+          <label class="login-remember-label" for="reg-remember">
+            <input type="checkbox" id="reg-remember" checked>
+            <span>Beni Hatırla <small>(Sonraki açılışta e-posta ve şifremi otomatik doldur)</small></span>
+          </label>
+        </div>
+
+        <div id="register-error-box" class="login-error-box" style="display: none;"></div>
+
+        <button type="submit" id="btn-register-submit" class="btn btn-success login-submit-btn">
+          ✨ Üye Ol ve Giriş Yap
+        </button>
+
+        <div class="auth-switch-hint">
+          Zaten üye misiniz?
+          <button type="button" id="btn-switch-to-login" class="auth-switch-link">← Giriş Ekranına Dön</button>
+        </div>
       </form>
 
       <div class="login-footer-note">
-        Yetki ve yeni kullanıcı talepleri için ana yönetici (<strong>nebi</strong>) ile iletişime geçiniz.
+        Yetki ve destek talepleri için ana yönetici (<strong>nebi</strong>) ile iletişime geçiniz.
       </div>
     </div>
   </div>
@@ -67,73 +140,121 @@
         </div>
       </div>
 
-      <div class="header-right-stack">
-        <div class="user-session-bar" id="user-session-bar">
-          <div class="session-user-info">
-            <span class="cloud-mode-badge" id="cloud-mode-badge">💻 Yerel Mod</span>
-            <span class="session-role-badge" id="session-role-badge">👑 Ana Yönetici</span>
-            <strong class="session-user-name" id="session-user-name">nebi</strong>
-          </div>
-          <div class="session-rights-badges" id="session-rights-badges">
-            <!-- Dinamik hak rozetleri -->
-          </div>
-          <button id="btn-sync-cloud" class="btn btn-secondary btn-sm" style="display: none;" title="Diğer cihazlardan kaydedilen en güncel nöbet ve kullanıcı verilerini buluttan çek">
-            ☁️ Yenile
-          </button>
-          <button id="btn-logout" class="btn btn-outline-danger btn-sm" title="Oturumu kapat ve kullanıcı giriş ekranına dön">
-            🚪 Çıkış Yap
-          </button>
-        </div>
+      <div class="header-actions">
+        <button id="btn-save-schedule" class="btn btn-success pulse-save-btn" title="Nöbet çizelgesini kaydet (Kapatıp açtığınızda son hal yüklenir)">
+          <span>💾</span> Nöbetleri Kaydet
+        </button>
+        <button id="btn-revert-schedule" class="btn btn-secondary" title="Kaydedilmemiş değişiklikleri iptal et ve en son kaydettiğiniz nöbet çizelgesine dön">
+          <span>↩️</span> Son Kayda Dön
+        </button>
+        <button id="btn-open-wizard" class="btn btn-primary" title="Yeni ay için adım adım nöbet dağıtım ve nöbetçi yönetimi sihirbazını aç">
+          <span>✨</span> Yeni Ay Dağıtım Sihirbazı
+        </button>
 
-        <div class="header-actions">
-          <button id="btn-save-schedule" class="btn btn-success pulse-save-btn" title="Nöbet çizelgesini kaydet (Kapatıp açtığınızda son hal yüklenir)">
-            <span>💾</span> Nöbetleri Kaydet
+        <!-- Birleşik Açılır Menü (Mod/Kullanıcı/Yetki, PDF/Excel, Puantajlar, Kurum & İmza) -->
+        <div class="nav-menu-dropdown-wrap" id="nav-menu-wrap">
+          <button type="button" class="btn btn-secondary nav-menu-trigger-btn" id="btn-nav-menu-toggle" aria-expanded="false">
+            <span>☰</span> Menü <span class="nav-menu-caret">▾</span>
           </button>
-          <button id="btn-revert-schedule" class="btn btn-secondary" title="Kaydedilmemiş değişiklikleri iptal et ve en son kaydettiğiniz nöbet çizelgesine dön">
-            <span>↩️</span> Son Kayda Dön
-          </button>
-          <button id="btn-open-wizard" class="btn btn-primary">
-            <span>✨</span> Yeni Ay Dağıtım Sihirbazı
-          </button>
-          <button id="btn-export-pdf" class="btn btn-danger">
-            <span>📄</span> PDF Olarak Kaydet
-          </button>
-          <button id="btn-export-excel" class="btn btn-success">
-            <span>📊</span> Excel İndir
-          </button>
-          <button id="btn-export-eokul" class="btn btn-eokul" title="e-Okul Belletici Nöbeti ekranına otomatik doldurma eklentisi için aktarım dosyası (.json) indirir">
-            <span>🚀</span> e-Okul Aktar
-          </button>
-          <button id="btn-print" class="btn btn-secondary">
-            <span>🖨️</span> Yazdır
-          </button>
+
+          <div class="nav-menu-dropdown" id="nav-menu-dropdown" role="menu">
+            <!-- Kullanıcı, Mod ve Yetki Bilgileri -->
+            <div class="menu-session-card" id="user-session-bar">
+              <div class="menu-session-top">
+                <div class="session-user-info">
+                  <span class="cloud-mode-badge" id="cloud-mode-badge">💻 Yerel Mod</span>
+                  <span class="session-role-badge" id="session-role-badge">👑 Ana Yönetici</span>
+                </div>
+                <div class="menu-session-quick-btns">
+                  <button type="button" id="btn-sync-cloud" class="btn btn-secondary btn-xs" style="display: none;" title="Diğer cihazlardan kaydedilen en güncel nöbet ve kullanıcı verilerini buluttan çek">
+                    ☁️ Yenile
+                  </button>
+                  <button type="button" id="btn-logout" class="btn btn-outline-danger btn-xs" title="Oturumu kapat ve kullanıcı giriş ekranına dön">
+                    🚪 Çıkış
+                  </button>
+                </div>
+              </div>
+              <div class="menu-session-userline">
+                Kullanıcı: <strong class="session-user-name" id="session-user-name">nebi</strong>
+              </div>
+              <div class="session-rights-badges" id="session-rights-badges">
+                <!-- Dinamik yetki rozetleri -->
+              </div>
+            </div>
+
+            <div class="nav-menu-divider"></div>
+            <div class="nav-menu-section-label">ÇIKTI VE DIŞA AKTARIM</div>
+            <div class="menu-export-grid">
+              <button type="button" id="btn-export-pdf" class="btn btn-danger btn-sm">
+                <span>📄</span> PDF Kaydet
+              </button>
+              <button type="button" id="btn-export-excel" class="btn btn-success btn-sm">
+                <span>📊</span> Excel Kaydet
+              </button>
+              <button type="button" id="btn-export-eokul" class="btn btn-eokul btn-sm" title="Gömülü e-Okul / MEBBİS Belletmen Nöbet Aktarım Botunu aç">
+                <span>🤖</span> e-Okul Botu
+              </button>
+              <button type="button" id="btn-print" class="btn btn-secondary btn-sm">
+                <span>🖨️</span> Yazdır
+              </button>
+            </div>
+
+            <div class="nav-menu-divider"></div>
+            <div class="nav-menu-section-label">PUANTAJLAR</div>
+            <button type="button" class="nav-tab nav-menu-item" data-tab="tab-puantaj-own" data-menu-label="📋 Puantaj (Kendi Okulu)">
+              <span class="nmi-icon">📋</span>
+              <span class="nmi-text">
+                <strong>Puantaj (Kendi Okulu)</strong>
+                <small>Kendi okul öğretmenleri aylık ek ders puantajı</small>
+              </span>
+            </button>
+            <button type="button" class="nav-tab nav-menu-item" data-tab="tab-puantaj-other" data-menu-label="🏢 Dış Okul Puantaj">
+              <span class="nmi-icon">🏢</span>
+              <span class="nmi-text">
+                <strong>Dış Okul Puantaj</strong>
+                <small>Başka okuldan görevlendirilen belletmen puantajı</small>
+              </span>
+            </button>
+
+            <div class="nav-menu-divider"></div>
+            <div class="nav-menu-section-label">KURUM, İMZA &amp; TAKVİM</div>
+            <button type="button" class="nav-tab nav-menu-item" data-tab="tab-settings" data-menu-label="⚙️ Kurum &amp; İmza Bilgileri">
+              <span class="nmi-icon">⚙️</span>
+              <span class="nmi-text">
+                <strong>Kurum &amp; İmza Bilgileri</strong>
+                <small>Okul adı, ilçe, müdür/müdür yrd. ve yedekleme</small>
+              </span>
+            </button>
+            <button type="button" class="nav-tab nav-menu-item" data-tab="tab-holidays" data-menu-label="🏖️ Tatil &amp; Kapalı Günler">
+              <span class="nmi-icon">🏖️</span>
+              <span class="nmi-text">
+                <strong>Tatil &amp; Yurt Kapalı Günleri</strong>
+                <small>Ara tatil ve yurt kapalı gün takvimi</small>
+              </span>
+            </button>
+
+            <div id="nav-menu-admin-group" style="display: none;">
+              <div class="nav-menu-divider"></div>
+              <div class="nav-menu-section-label">YÖNETİCİ</div>
+              <button type="button" class="nav-tab nav-menu-item nav-tab-admin" id="nav-tab-users" data-tab="tab-users" data-menu-label="🔐 Kullanıcı &amp; Yetki Yönetimi">
+                <span class="nmi-icon">🔐</span>
+                <span class="nmi-text">
+                  <strong>Kullanıcı &amp; Yetki Yönetimi</strong>
+                  <small>Yeni kullanıcı tanımlama, hak ve süre ayarları</small>
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
 
-    <!-- Ana Navigasyon Sekmeleri -->
+    <!-- Üst Sekme Çubuğu -->
     <nav class="nav-tabs no-print">
       <button class="nav-tab active" data-tab="tab-schedule">
-        📅 Nöbet Çizelgesi & İstatistikler
+        📅 Nöbet Çizelgesi &amp; İstatistikler
       </button>
-      <button class="nav-tab" data-tab="tab-puantaj-own">
-        📋 Puantaj (Kendi Okulu)
-      </button>
-      <button class="nav-tab" data-tab="tab-puantaj-other">
-        🏢 Dış Okul Puantaj
-      </button>
-      <button class="nav-tab" data-tab="tab-teachers">
-        👥 Öğretmen Kadrosu & Mazeretler
-      </button>
-      <button class="nav-tab" data-tab="tab-holidays">
-        🏖️ Tatil & Yurt Kapalı Günleri
-      </button>
-      <button class="nav-tab" data-tab="tab-settings">
-        ⚙️ Kurum & İmza Ayarları
-      </button>
-      <button class="nav-tab nav-tab-admin" id="nav-tab-users" data-tab="tab-users" style="display: none;">
-        🔐 Kullanıcı &amp; Yetki Yönetimi
-      </button>
+      <span id="nav-active-menu-badge" class="nav-active-menu-badge" style="display: none;"></span>
     </nav>
 
     <!-- Süresi Dolmuş Kullanıcı İçin Salt Okunur Uyarı Bandı -->
@@ -174,9 +295,6 @@
               <button id="btn-quick-distribute" class="btn btn-accent btn-sm" title="Mevcut ayarlarla hızlıca yeniden dağıt">
                 🔄 Yeniden Dağıt
               </button>
-              <button id="btn-config-columns" class="btn btn-secondary btn-sm" title="Kız (en fazla 3) ve Erkek (en fazla 3) nöbetçi belletici sütunlarını ayarla (Toplam en fazla 6 sütun)">
-                🧩 Sütunlar (<span id="active-columns-count">3</span>/6)
-              </button>
             </div>
             
             <div class="stat-badge">
@@ -212,14 +330,18 @@
           </div>
 
           <div class="toolbar-right">
-            <div class="view-toggles" style="display: flex; gap: 12px; align-items: center; font-size: 0.85rem; font-weight: 600;">
+            <div class="view-toggles" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 0.85rem; font-weight: 600;">
               <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                <input type="checkbox" id="chk-view-etut" checked> Etüt Sütununu Göster
+                <input type="checkbox" id="chk-view-sig-col" checked> İmza Sütununu Göster
               </label>
               <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
                 <input type="checkbox" id="chk-view-stats" checked> Özet Tabloyu Göster
               </label>
             </div>
+            <button id="btn-import-schedule-excel" class="btn btn-outline-success btn-sm" title="Eski sürümden veya başka bilgisayardan aldığınız Excel (.xlsx/.xlsm) veya Yedek (.json) nöbet çizelgesini içeri aktarır">
+              <span>📥</span> Excel'den Nöbet Yükle
+            </button>
+            <input type="file" id="input-import-schedule-excel" accept=".xlsx,.xls,.xlsm,.json" style="display: none;">
             <button id="btn-clear-schedule" class="btn btn-outline-danger btn-sm" title="Kilitli olmayan nöbetleri temizler (Kilitli 🔒 nöbetçiler korunur)">
               Çizelgeyi Temizle
             </button>
@@ -270,7 +392,9 @@
                       <th>ÖĞRETMEN ADI SOYADI</th>
                       <th>HAFTA İÇİ</th>
                       <th>HAFTA SONU</th>
+                      <th class="col-stats-etut">ETÜT</th>
                       <th>TOPLAM</th>
+                      <th class="col-stats-points" title="Nöbet + Etüt/2">PUAN</th>
                     </tr>
                   </thead>
                   <tbody id="female-stats-tbody">
@@ -289,9 +413,9 @@
                       <th>ÖĞRETMEN ADI SOYADI</th>
                       <th>HAFTA İÇİ</th>
                       <th>HAFTA SONU</th>
-                      <th>ETÜT</th>
+                      <th class="col-stats-etut">ETÜT</th>
                       <th>TOPLAM</th>
-                      <th title="Nöbet + Etüt/2">PUAN</th>
+                      <th class="col-stats-points" title="Nöbet + Etüt/2">PUAN</th>
                     </tr>
                   </thead>
                   <tbody id="male-stats-tbody">
@@ -461,48 +585,7 @@
         </div>
       </section>
 
-      <!-- ================= 2. TAB: ÖĞRETMENLER & MAZERETLER ================= -->
-      <section id="tab-teachers" class="tab-pane">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">👥 Öğretmen Kadrosu ve Mazeret / İzin Yönetimi</h2>
-              <p class="card-desc">Öğretmenlerin pansiyon türünü, izinli olduğu günleri veya haftanın tutamayacağı günlerini buradan yönetebilirsiniz.</p>
-            </div>
-            <div class="header-actions">
-              <button id="btn-add-teacher" class="btn btn-primary btn-sm">
-                <span>➕</span> Yeni Öğretmen Ekle
-              </button>
-              <label class="btn btn-outline-success btn-sm file-upload-label">
-                <span>📥</span> Excel'den Kadro Yükle
-                <input type="file" id="file-excel-upload" accept=".xlsx, .xls" style="display: none;">
-              </label>
-            </div>
-          </div>
-
-          <div class="teacher-management-grid">
-            <!-- Kız Pansiyonu Öğretmen Listesi -->
-            <div class="panel-box">
-              <div class="panel-header female-bg">
-                <span class="panel-title">👩 Kız Pansiyonu Öğretmenleri (<span id="female-count">0</span>)</span>
-              </div>
-              <div class="teacher-list" id="female-teachers-list">
-                <!-- Dinamik Kartlar -->
-              </div>
-            </div>
-
-            <!-- Erkek Pansiyonu Öğretmen Listesi -->
-            <div class="panel-box">
-              <div class="panel-header male-bg">
-                <span class="panel-title">👨 Erkek Pansiyonu Öğretmenleri (<span id="male-count">0</span>)</span>
-              </div>
-              <div class="teacher-list" id="male-teachers-list">
-                <!-- Dinamik Kartlar -->
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <!-- (Nöbetçi Öğretmen Kadrosu artık yalnızca Yeni Ay Dağıtım Sihirbazı Adım 2 içindedir) -->
 
       <!-- ================= 3. TAB: TATİL VE YURT KAPALI GÜNLERİ ================= -->
       <section id="tab-holidays" class="tab-pane">
@@ -615,19 +698,39 @@
               <button type="button" id="btn-reset-defaults" class="btn btn-outline-danger">Fabrika Ayarlarına Dön</button>
             </div>
           </form>
+
+          <hr class="form-divider" style="margin: 0 24px;">
+          <div style="padding: 18px 24px 22px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+            <div>
+              <h3 style="margin: 0 0 4px 0; font-size: 1rem; color: var(--text-main);">💾 Veri Taşıma &amp; Yedekleme (EXE ↔ Web / Başka Bilgisayar)</h3>
+              <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Tüm nöbet çizelgenizi, öğretmen kadronuzu ve ayarlarınızı tek dosyada yedekleyin ya da elinizdeki <strong>Excel (.xlsx / .xlsm)</strong> veya <strong>Yedek (.json)</strong> dosyasından yükleyin.</p>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" id="btn-export-backup-json" class="btn btn-primary btn-sm">
+                <span>💾</span> Tam Yedek İndir (.json)
+              </button>
+              <button type="button" id="btn-import-backup-json" class="btn btn-success btn-sm">
+                <span>📂</span> Yedek / Excel'den Yükle
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- ================= 5. TAB: KULLANICI & YETKİ YÖNETİMİ (SADECE ANA YÖNETİCİ: nebi) ================= -->
+      <!-- ================= 5. TAB: KULLANICI & ÜYE YÖNETİMİ (SADECE ANA YÖNETİCİ: nebi) ================= -->
       <section id="tab-users" class="tab-pane">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">🔐 Kullanıcı ve Yetki Yönetimi</h2>
-              <p class="card-desc">Yeni kullanıcılar tanımlayın, her kullanıcı için <strong>Yeni Nöbet Hazırlama</strong> ve <strong>Çıktı Alma (PDF / Excel / Yazdır)</strong> haklarını belirleyin. Ana yönetici (<strong>nebi</strong>) sınırsız yetkiye sahiptir.</p>
+              <h2 class="card-title">🔐 Üye, Kullanıcı ve Yetki Yönetimi</h2>
+              <p class="card-desc">Web üzerinden üye olan ve tanımlanan tüm kullanıcıların <strong>Adı Soyadı, Okul Adı, E-posta, Giriş Sayısı ve Nöbet Yazma Sayısı</strong> bilgilerini takip edin, yetki ve sürelerini yönetin.</p>
             </div>
-            <div class="header-actions">
-              <button id="btn-add-user" class="btn btn-primary btn-sm">
+            <div class="header-actions" style="flex-wrap: wrap;">
+              <input type="search" id="users-search-input" class="form-control users-search-input" placeholder="🔍 Ad, okul veya e-posta ara...">
+              <button type="button" id="btn-refresh-users" class="btn btn-secondary btn-sm" title="Veritabanından güncel üye ve kullanım sayılarını çek">
+                <span>🔄</span> Listeyi Yenile
+              </button>
+              <button type="button" id="btn-add-user" class="btn btn-primary btn-sm">
                 <span>➕</span> Yeni Kullanıcı Tanımla
               </button>
             </div>
@@ -641,12 +744,12 @@
             <table class="users-table">
               <thead>
                 <tr>
-                  <th>Kullanıcı</th>
-                  <th>Rol / Durum</th>
-                  <th>Yeni Nöbet Hazırlama Hakkı</th>
-                  <th>Çıktı Alma Hakkı (PDF / Excel / Yazdır)</th>
-                  <th>Yetki Süresi</th>
-                  <th style="width: 240px;">İşlemler</th>
+                  <th>Üye / İletişim</th>
+                  <th>Okul Adı</th>
+                  <th>Giriş &amp; Nöbet İstatistiği</th>
+                  <th>Durum / Yetki Süresi</th>
+                  <th>Nöbet &amp; Çıktı Hakları</th>
+                  <th style="width: 215px;">İşlemler</th>
                 </tr>
               </thead>
               <tbody id="users-table-tbody">
@@ -669,11 +772,13 @@
           <div class="wizard-steps-indicator">
             <div class="step-bubble active" data-step="1">1. Ay &amp; Sütunlar</div>
             <div class="step-line"></div>
-            <div class="step-bubble" data-step="2">2. Kapalı Günler</div>
+            <div class="step-bubble" data-step="2">2. Nöbetçiler</div>
             <div class="step-line"></div>
-            <div class="step-bubble" data-step="3">3. Mazeretler</div>
+            <div class="step-bubble" data-step="3">3. Kapalı Günler</div>
             <div class="step-line"></div>
-            <div class="step-bubble" data-step="4">4. Dağıtım Kuralları</div>
+            <div class="step-bubble" data-step="4">4. Mazeretler</div>
+            <div class="step-line"></div>
+            <div class="step-bubble" data-step="5">5. Dağıtım Kuralları</div>
           </div>
           <button class="modal-close" id="btn-wizard-close">&times;</button>
         </div>
@@ -683,7 +788,7 @@
           <!-- ADIM 1: AY, YIL VE NÖBETÇİ BELLETİCİ SÜTUN TERCİHİ -->
           <div class="wizard-step active" id="w-step-1">
             <h3 class="step-title">🗓️ Adım 1: Ay Seçimi ve Nöbetçi Belletici Sütunları</h3>
-            <p class="step-desc">Planlanacak ayı ve yeni nöbet çizelgesinde yer alacak Kız Pansiyonu (en fazla 3) ve Erkek Pansiyonu (en fazla 3) sütun sayılarını belirleyin (Toplam en fazla 6 sütun).</p>
+            <p class="step-desc">Planlanacak ayı ve çizelgede yer alacak Kız Pansiyonu (0-3), Erkek Pansiyonu (0-3) nöbetçi belletici sütunları ile isteğe bağlı Etüt sütununu belirleyin.</p>
             
             <div class="wizard-form-box">
               <div class="form-row">
@@ -710,14 +815,11 @@
                 </div>
               </div>
 
-              <!-- Nöbetçi Belletici Sütun Tercihi (Kız maks. 3 + Erkek maks. 3 = Toplam maks. 6 Sütun) -->
+              <!-- Nöbetçi Belletici ve Etüt Sütun Tercihi -->
               <div class="columns-pref-panel">
                 <div class="columns-pref-header">
-                  <div>
-                    <div class="columns-pref-title">🧩 Nöbetçi Belletici Sütun Tercihi (Kız: 0-3, Erkek: 0-3)</div>
-                    <div class="columns-pref-sub">Kız pansiyonu için en fazla 3, Erkek pansiyonu için en fazla 3 olmak üzere toplam en fazla 6 sütun seçebilirsiniz.</div>
-                  </div>
-                  <span class="columns-total-badge" id="w-columns-total-badge">Toplam: 3 / 6 Sütun</span>
+                  <div class="columns-pref-title">🧩 Nöbetçi Belletici ve Etüt Sütun Tercihi</div>
+                  <span class="columns-total-badge" id="w-columns-total-badge">Toplam: 3/6 Belletici • Etüt: Yok</span>
                 </div>
 
                 <div class="gender-count-grid">
@@ -739,6 +841,13 @@
                       <button type="button" class="col-count-btn" data-count="3">3</button>
                     </div>
                   </div>
+                  <div class="gender-picker-box etut-picker-box">
+                    <span class="gender-picker-label">📚 Etüt Nöbeti (İsteğe Bağlı)</span>
+                    <div class="column-count-picker" id="w-etut-count-picker">
+                      <button type="button" class="col-count-btn active" data-etut="0">Yok</button>
+                      <button type="button" class="col-count-btn" data-etut="1">Var</button>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="columns-config-list" id="w-columns-config-list">
@@ -747,21 +856,71 @@
               </div>
 
               <div class="wizard-info-alert">
-                ℹ️ Seçilen ay <strong><span id="w-disp-month-days">30</span> gün</strong> sürmektedir. Seçtiğiniz nöbetçi belletici sütunları çizelge, PDF ve Excel çıktılarında otomatik olarak uygulanır.
+                ℹ️ Seçilen ay <strong><span id="w-disp-month-days">30</span> gün</strong> sürmektedir. Seçtiğiniz nöbetçi belletici ve etüt sütunları çizelge, özet tablo, PDF ve Excel çıktılarında otomatik olarak uygulanır.
               </div>
 
               <div class="wizard-step-action-bar">
-                <span></span>
+                <button type="button" class="btn btn-secondary" id="w-btn-apply-cols-only" title="Mevcut nöbetçileri yeniden dağıtmadan sadece seçili sütun ve Etüt tercihini uygular">
+                  ✓ Sadece Sütunları Uygula
+                </button>
                 <button type="button" class="btn btn-primary" id="w-step1-next-inline">
-                  İleri: Kapalı Günleri Belirle (Adım 2) ➔
+                  İleri: Nöbetçi Öğretmen Kadrosu (Adım 2) ➔
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- ADIM 2: YURT KAPALI GÜNLERİ (TATİLLER) -->
+          <!-- ADIM 2: NÖBETÇİ ÖĞRETMEN KADROSU (SADECE SİHİRBAZ İÇİNDE) -->
           <div class="wizard-step" id="w-step-2">
-            <h3 class="step-title">🏖️ Adım 2: Yurdun Kapalı Olduğu Günler & Tatil Haftaları</h3>
+            <div class="wizard-teachers-head">
+              <div>
+                <h3 class="step-title" style="margin-bottom: 4px;">👥 Adım 2: Nöbetçi Öğretmen Kadrosu</h3>
+                <p class="step-desc" style="margin-bottom: 0;">Bu ay nöbet tutacak öğretmenleri ekleyebilir, kendi okulu / başka okul bilgisini düzenleyebilir veya Excel'den toplu kadro yükleyebilirsiniz.</p>
+              </div>
+              <div class="wizard-teachers-actions">
+                <button type="button" id="btn-add-teacher" class="btn btn-primary btn-sm">
+                  <span>➕</span> Yeni Öğretmen Ekle
+                </button>
+                <label class="btn btn-outline-success btn-sm file-upload-label">
+                  <span>📥</span> Excel'den Kadro Yükle
+                  <input type="file" id="file-excel-upload" accept=".xlsx, .xls" style="display: none;">
+                </label>
+              </div>
+            </div>
+
+            <div class="teacher-management-grid wizard-teacher-grid">
+              <!-- Kız Pansiyonu Öğretmen Listesi -->
+              <div class="panel-box">
+                <div class="panel-header female-bg">
+                  <span class="panel-title">👩 Kız Pansiyonu (<span id="female-count">0</span>)</span>
+                </div>
+                <div class="teacher-list" id="female-teachers-list">
+                  <!-- Dinamik Kartlar -->
+                </div>
+              </div>
+
+              <!-- Erkek Pansiyonu Öğretmen Listesi -->
+              <div class="panel-box">
+                <div class="panel-header male-bg">
+                  <span class="panel-title">👨 Erkek Pansiyonu (<span id="male-count">0</span>)</span>
+                </div>
+                <div class="teacher-list" id="male-teachers-list">
+                  <!-- Dinamik Kartlar -->
+                </div>
+              </div>
+            </div>
+
+            <div class="wizard-step-action-bar" style="margin-top: 14px;">
+              <span class="help-text">💡 Öğretmen ekleme, silme ve okul seçimi (Kendi Okulu / Başka Okul) anında kaydedilir.</span>
+              <button type="button" class="btn btn-primary" id="w-step2-next-inline">
+                İleri: Kapalı Günler (Adım 3) ➔
+              </button>
+            </div>
+          </div>
+
+          <!-- ADIM 3: YURT KAPALI GÜNLERİ (TATİLLER) -->
+          <div class="wizard-step" id="w-step-3">
+            <h3 class="step-title">🏖️ Adım 3: Yurdun Kapalı Olduğu Günler &amp; Tatil Haftaları</h3>
             <p class="step-desc">Bu ay içinde yurdun kapalı olduğu günler veya ara tatil haftası var mı? Kapalı günlerde nöbet yazılmaz.</p>
 
             <div class="quick-preset-bar">
@@ -784,16 +943,16 @@
             </div>
 
             <div class="wizard-step-action-bar">
-              <span class="help-text">💡 Kapatmak veya açmak istediğiniz günlerin üzerine tıklayın (Kırmızı = Kapalı, Beyaz = Açık).</span>
-              <button type="button" class="btn btn-primary" id="w-step2-next-inline">
-                Seçimi Onayla & İlerle (Mazeretler) ➔
+              <span class="help-text">💡 Kapatmak veya açmak istediğiniz günlerin üzerine tıklayın (Kırmızı = Kapalı, Açık renk = Açık).</span>
+              <button type="button" class="btn btn-primary" id="w-step3-next-inline">
+                Seçimi Onayla &amp; İlerle (Mazeretler) ➔
               </button>
             </div>
           </div>
 
-          <!-- ADIM 3: ÖĞRETMEN MAZERETLERİ VE KISITLAMALARI -->
-          <div class="wizard-step" id="w-step-3">
-            <h3 class="step-title">📋 Adım 3: Öğretmen Mazeretleri ve Kapalı Günler</h3>
+          <!-- ADIM 4: ÖĞRETMEN MAZERETLERİ VE KISITLAMALARI -->
+          <div class="wizard-step" id="w-step-4">
+            <h3 class="step-title">📋 Adım 4: Öğretmen Mazeretleri ve Kapalı Günler</h3>
             <p class="step-desc">Hangi öğretmenin nöbet tutamayacağı belirli günler veya mazereti var mı? Buradan işaretleyin.</p>
 
             <div class="constraints-manager-layout">
@@ -841,9 +1000,9 @@
             </div>
           </div>
 
-          <!-- ADIM 4: DAĞITIM KURALLARI -->
-          <div class="wizard-step" id="w-step-4">
-            <h3 class="step-title">⚖️ Adım 4: Adil Dağıtım Kuralları & Tercihler</h3>
+          <!-- ADIM 5: DAĞITIM KURALLARI -->
+          <div class="wizard-step" id="w-step-5">
+            <h3 class="step-title">⚖️ Adım 5: Adil Dağıtım Kuralları &amp; Tercihler</h3>
             <p class="step-desc">Sistem dağıtımı yaparken bu adalet ve yerleşim kurallarını uygular.</p>
 
             <div class="rules-box">
@@ -862,7 +1021,7 @@
                 <div class="rule-icon">🏖️</div>
                 <div class="rule-content">
                   <div class="rule-title">Hafta Sonu Nöbetlerini Adil Paylaştır (Cumartesi, Pazar)</div>
-                  <div class="rule-desc">Hafta sonu nöbetleri dengeli dağıtılır; bir öğretmene aşırı hafta sonu yükü binmez.</div>
+                  <div class="rule-desc">Hafta sonu nöbetleri öncelikli ve eşit paylaştırılır; her uygun öğretmene en az 1 hafta sonu nöbeti verilir (fark en fazla 1 olur).</div>
                 </div>
                 <div class="rule-check">
                   <input type="checkbox" id="w-rule-weekend" checked>
@@ -884,7 +1043,7 @@
                 <div class="rule-icon">📚</div>
                 <div class="rule-content">
                   <div class="rule-title">Etüt Nöbeti Otomatik Dağıtımı</div>
-                  <div class="rule-desc">İşaretlenirse etüt nöbetleri de otomatik paylaştırılır (İşaretsiz = Etüt nöbeti otomatik dağıtılmaz, boş bırakılır veya manuel atanır).</div>
+                  <div class="rule-desc">İşaretlenirse etüt nöbetleri bayan ve erkek öğretmenlerden "Etüt" yetkisi verilenler arasında (hiçbiri seçili değilse tüm aktif kadro arasında) otomatik paylaştırılır.</div>
                 </div>
                 <div class="rule-check">
                   <input type="checkbox" id="w-rule-etut">
@@ -925,7 +1084,7 @@
             <strong id="slot-current-teacher">FADİME NUR GÜÇLÜ</strong>
           </div>
 
-          <div style="margin-top: 12px; padding: 10px 14px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px;">
+          <div class="slot-lock-callout">
             <label class="form-check-label" style="font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;">
               <input type="checkbox" id="slot-edit-lock" style="width: 18px; height: 18px;">
               <span>🔒 Bu nöbeti kilitle (Otomatik yeniden dağıtımda yerinde sabit kalsın)</span>
@@ -960,12 +1119,22 @@
           </p>
 
           <div class="pdf-options-list">
-            <label class="pdf-option-item">
+            <label class="pdf-option-item" id="pdf-opt-etut-wrap">
               <input type="checkbox" id="pdf-opt-etut" checked>
               <div>
                 <strong>Etüt Nöbeti Sütununu Ekle</strong>
                 <p style="font-size: 0.75rem; color: #64748b; margin-top: 2px;">
                   İşaretsiz bırakılırsa Etüt sütunu PDF tablosunda yer almaz, diğer sütunlar genişler.
+                </p>
+              </div>
+            </label>
+
+            <label class="pdf-option-item">
+              <input type="checkbox" id="pdf-opt-sig-col" checked>
+              <div>
+                <strong>Tablodaki İMZA Sütununu Ekle</strong>
+                <p style="font-size: 0.75rem; color: #64748b; margin-top: 2px;">
+                  İşaretsiz bırakılırsa çizelgenin en sağındaki İMZA sütunu PDF'te gizlenir, öğretmen sütunları genişler.
                 </p>
               </div>
             </label>
@@ -999,6 +1168,107 @@
           <button type="button" class="btn btn-primary" id="btn-pdf-modal-print">
             <span>🖨️</span> Yazdır
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= GÖMÜLÜ E-OKUL AKTARIM BOTU MODAL ================= -->
+  <div id="modal-eokul-bot" class="modal-backdrop">
+    <div class="modal-dialog modal-md">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 class="modal-title">🤖 e-Okul Belletmen Nöbet Aktarım Botu</h3>
+          <button class="modal-close" id="btn-eokul-modal-close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <!-- Aktif Ay Özeti -->
+          <div class="eokul-bot-summary-card" id="eokul-bot-summary">
+            <div class="eokul-bot-summary-top">
+              <strong id="eokul-bot-month-label">📅 2026 Kasım</strong>
+              <span class="eokul-bot-count-pill" id="eokul-bot-count-pill">0 görev hazır</span>
+            </div>
+            <div class="eokul-bot-cols-chips" id="eokul-bot-cols-chips"></div>
+          </div>
+
+          <!-- 1. MASAÜSTÜ EXE GÖMÜLÜ TARAYICI MODU -->
+          <div id="eokul-desktop-section" class="eokul-mode-card eokul-mode-desktop" style="display: none;">
+            <div class="eokul-mode-badge badge-desktop">🖥️ Masaüstü Programı — Tam Gömülü Tarayıcı (Eklentisiz)</div>
+            <p class="eokul-mode-desc">
+              Bu ayın nöbet çizelgesi dahili e-Okul tarayıcısına <strong>otomatik yüklenir</strong> (JSON veya eklenti gerekmez).
+              Açılan pencerede girişinizi yapıp <strong>Belletici Nöbeti</strong> tablosunu listelediğinizde bot doğrudan hazır gelir.
+            </p>
+            <div class="eokul-action-row">
+              <button type="button" class="btn btn-eokul" id="btn-eokul-launch-desktop-eokul" style="flex: 1; justify-content: center;">
+                🚀 Dahili e-Okul'u Aç ve Botu Başlat
+              </button>
+              <button type="button" class="btn btn-primary" id="btn-eokul-launch-desktop-mebbis" style="justify-content: center;">
+                🏛️ MEBBİS Üzerinden Aç
+              </button>
+            </div>
+            <ol class="eokul-mini-steps">
+              <li>Dahili pencerede şifreniz ve güvenlik kodunuzla e-Okul / MEBBİS girişi yapın.</li>
+              <li><strong>Pansiyon İşlemleri → Belletici Nöbeti</strong> sayfasında ayı listeleyin.</li>
+              <li>Sağ alttan (veya üst çubuktaki <strong>🤖 Bot Panelini Aç</strong> butonundan) botu açıp <strong>Listeyi Oku &amp; Eşleştir → Doldurmayı Başlat</strong> deyin.</li>
+            </ol>
+          </div>
+
+          <!-- 2. WEB TARAYICI GÖMÜLÜ BOT MODU -->
+          <div id="eokul-web-section" class="eokul-mode-card eokul-mode-web">
+            <div class="eokul-mode-badge badge-web">⚡ Web'den Eklentisiz Tek Adımda Çalıştır (Bu Ay Otomatik Yüklü)</div>
+            <p class="eokul-mode-desc">
+              Eklenti kurmadan ve dosya indirmeden: aşağıdaki butona tıklayın; bu ayın çizelgesiyle birlikte <strong>gömülü e-Okul bot kodu</strong> panoya kopyalanır.
+            </p>
+            <div class="eokul-action-row">
+              <button type="button" class="btn btn-eokul" id="btn-eokul-copy-bundle" style="flex: 1; justify-content: center;">
+                📋 Bu Ayın Gömülü Bot Kodunu Kopyala
+              </button>
+              <a href="https://e-okul.meb.gov.tr/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🌐 e-Okul</a>
+              <a href="https://mebbis.meb.gov.tr/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🏛️ MEBBİS</a>
+            </div>
+            <div id="eokul-copy-feedback" class="eokul-copy-feedback" style="display: none;"></div>
+            <ol class="eokul-mini-steps">
+              <li>e-Okul'da <strong>Belletici Nöbeti</strong> tablosunu açıp ayı listeleyin.</li>
+              <li>Klavyeden <strong>F12</strong> → <strong>Console (Konsol)</strong> sekmesini açın, <strong>Ctrl+V</strong> ile yapıştırıp <strong>Enter</strong>'a basın.</li>
+              <li>Bot paneli bu ayın nöbetleri hazır yüklü olarak sağ altta açılır! <small style="color:#64748b;">(İlk yapıştırmada tarayıcı uyarı verirse konsola <code>allow pasting</code> yazıp Enter'a basın.)</small></li>
+            </ol>
+
+            <div class="eokul-bookmarklet-bar" id="eokul-bookmarklet-bar">
+              <span class="eokul-bm-label">⭐ Hızlı Yer İmi:</span>
+              <a id="eokul-bookmarklet-link" class="eokul-bm-pill" href="javascript:void(0)" title="Bu butonu tarayıcınızın Yer İmleri (Sık Kullanılanlar) çubuğuna sürükleyip bırakın">
+                🤖 e-Okul Botu
+              </a>
+              <small style="color:#64748b;">Tarayıcı yer imi çubuğuna sürükleyin; e-Okul sayfasında tek tıkla açın.</small>
+            </div>
+          </div>
+
+          <!-- 3. CHROME / EDGE EKLENTİSİ & JSON YEDEK SEÇENEĞİ -->
+          <div class="eokul-mode-card eokul-mode-ext">
+            <div class="eokul-mode-badge badge-ext">🧩 Kalıcı Tarayıcı Eklentisi ve JSON Aktarım Dosyası</div>
+            <div class="eokul-action-row">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-eokul-download-json" style="flex: 1; justify-content: center;">
+                📥 Bu Ayın Nöbet Dosyasını İndir (.json)
+              </button>
+              <a href="e-okul-eklentisi.zip" download="e-okul-eklentisi.zip" id="btn-eokul-download-ext" class="btn btn-secondary btn-sm" style="justify-content: center;">
+                ⬇️ Chrome / Edge Eklentisi (.zip)
+              </a>
+            </div>
+            <details class="eokul-ext-details">
+              <summary>Chrome / Edge eklentisi nasıl kurulur? (Tek seferlik — 30 sn)</summary>
+              <ol class="eokul-mini-steps" style="margin-top: 6px;">
+                <li>Yukarıdan <strong>e-okul-eklentisi.zip</strong> dosyasını indirip bir klasöre çıkarın.</li>
+                <li>Tarayıcı adres çubuğuna <code>edge://extensions</code> veya <code>chrome://extensions</code> yazıp sağ üstten <strong>Geliştirici Modu</strong>'nu açın.</li>
+                <li><strong>Paketlenmemiş öğe yükle</strong> ile çıkardığınız klasörü seçin; artık e-Okul'da otomatik görünür.</li>
+              </ol>
+            </details>
+          </div>
+
+          <div class="eokul-security-note">
+            🔒 <strong>Güvenlik İlkesi:</strong> Kullanıcı adı, şifre, güvenlik kodu (CAPTCHA), MEBBİS Ajanda ve son <strong>Kaydet</strong> onayı tamamen sizdedir; bot yalnızca açık Belletici Nöbeti tablosundaki personel seçimini hızlandırır ve Kaydet butonuna asla basmaz.
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-eokul-modal-cancel">Kapat</button>
         </div>
       </div>
     </div>
@@ -1062,60 +1332,6 @@
     </div>
   </div>
 
-  <!-- ================= SÜTUN YAPILANDIRMA MODAL (KIZ 0-3 + ERKEK 0-3 = TOPLAM 6 SÜTUN) ================= -->
-  <div id="modal-columns-config" class="modal-backdrop">
-    <div class="modal-dialog modal-md">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3 class="modal-title">🧩 Nöbetçi Belletici Sütun Tercihleri</h3>
-          <button class="modal-close" id="btn-columns-modal-close">&times;</button>
-        </div>
-        <div class="modal-body">
-          <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 14px;">
-            Kız Pansiyonu için <strong>en fazla 3</strong>, Erkek Pansiyonu için <strong>en fazla 3</strong> olmak üzere toplam <strong>en fazla 6</strong> nöbetçi belletici sütunu belirleyebilirsiniz.
-          </p>
-
-          <div class="columns-pref-panel" style="margin-top: 0;">
-            <div class="columns-pref-header">
-              <div class="columns-pref-title">Pansiyon Bazlı Sütun Sayısı</div>
-              <span class="columns-total-badge" id="m-columns-total-badge">Toplam: 3 / 6 Sütun</span>
-            </div>
-
-            <div class="gender-count-grid">
-              <div class="gender-picker-box female-picker-box">
-                <span class="gender-picker-label">👩 Kız Pansiyonu (0-3)</span>
-                <div class="column-count-picker" id="m-female-count-picker">
-                  <button type="button" class="col-count-btn" data-count="0">0</button>
-                  <button type="button" class="col-count-btn active" data-count="1">1</button>
-                  <button type="button" class="col-count-btn" data-count="2">2</button>
-                  <button type="button" class="col-count-btn" data-count="3">3</button>
-                </div>
-              </div>
-              <div class="gender-picker-box male-picker-box">
-                <span class="gender-picker-label">👨 Erkek Pansiyonu (0-3)</span>
-                <div class="column-count-picker" id="m-male-count-picker">
-                  <button type="button" class="col-count-btn" data-count="0">0</button>
-                  <button type="button" class="col-count-btn" data-count="1">1</button>
-                  <button type="button" class="col-count-btn active" data-count="2">2</button>
-                  <button type="button" class="col-count-btn" data-count="3">3</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="columns-config-list" id="m-columns-config-list">
-              <!-- Dinamik sütun başlık satırları -->
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" id="btn-columns-modal-cancel">Vazgeç</button>
-          <button type="button" class="btn btn-primary" id="btn-columns-modal-apply">Sütunları Uygula</button>
-          <button type="button" class="btn btn-accent" id="btn-columns-modal-apply-redistribute">🔄 Uygula ve Yeniden Dağıt</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- ================= KULLANICI EKLEME / DÜZENLEME MODAL ================= -->
   <div id="modal-user-edit" class="modal-backdrop">
     <div class="modal-dialog modal-md">
@@ -1136,6 +1352,17 @@
               <div class="form-group col-6">
                 <label class="form-label">Adı Soyadı / Görünen Ad:</label>
                 <input type="text" id="user-input-displayname" class="form-control" placeholder="Örn: Ahmet Yılmaz">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label">Okul Adı:</label>
+                <input type="text" id="user-input-school" class="form-control" placeholder="Örn: Atatürk Anadolu Lisesi">
+              </div>
+              <div class="form-group col-6">
+                <label class="form-label">E-posta Adresi:</label>
+                <input type="email" id="user-input-email" class="form-control" placeholder="Örn: ahmet@okul.edu.tr">
               </div>
             </div>
 

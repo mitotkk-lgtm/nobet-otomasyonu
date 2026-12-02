@@ -286,11 +286,12 @@ class DutyScheduler {
 
     const femaleTeachers = teachers.filter(t => t.gender === 'K' && t.active && !t.exempt);
     const maleTeachers = teachers.filter(t => t.gender === 'E' && t.active && !t.exempt);
-    const etutTeachers = maleTeachers.filter(t => t.etutEligible);
+    const allActiveTeachers = [...femaleTeachers, ...maleTeachers];
+    const etutTeachers = allActiveTeachers.filter(t => t.etutEligible);
 
     const getPoolForColumn = (col) => (col.gender === 'K' ? femaleTeachers : maleTeachers);
 
-    // Takip sayaçları
+    // Takip sayaçları (her öğretmenin atandığı tüm günleri çift yönlü ardışık kontrol için tut)
     const stats = {};
     teachers.forEach(t => {
       stats[t.name] = {
@@ -298,9 +299,44 @@ class DutyScheduler {
         weekend: 0,
         weekday: 0,
         etut: 0,
-        lastAssignedDay: -99
+        dayCounts: {}
       };
     });
+
+    const addAssignedDay = (tName, dayNumber) => {
+      if (!stats[tName]) return;
+      stats[tName].dayCounts[dayNumber] = (stats[tName].dayCounts[dayNumber] || 0) + 1;
+    };
+
+    const removeAssignedDay = (tName, dayNumber) => {
+      if (!stats[tName]) return;
+      const cur = stats[tName].dayCounts[dayNumber] || 0;
+      if (cur <= 1) delete stats[tName].dayCounts[dayNumber];
+      else stats[tName].dayCounts[dayNumber] = cur - 1;
+    };
+
+    const hasAdjacentDuty = (tName, dayNumber) => {
+      const dc = stats[tName] && stats[tName].dayCounts;
+      if (!dc) return false;
+      return (dc[dayNumber - 1] || 0) > 0 || (dc[dayNumber + 1] || 0) > 0;
+    };
+
+    const hasGap2Duty = (tName, dayNumber) => {
+      const dc = stats[tName] && stats[tName].dayCounts;
+      if (!dc) return false;
+      return (dc[dayNumber - 2] || 0) > 0 || (dc[dayNumber + 2] || 0) > 0;
+    };
+
+    const hasNearbyWeekendDuty = (tName, dayNumber) => {
+      const dc = stats[tName] && stats[tName].dayCounts;
+      if (!dc) return false;
+      for (const key in dc) {
+        if ((dc[key] || 0) <= 0) continue;
+        const diff = Math.abs(parseInt(key, 10) - dayNumber);
+        if (diff >= 5 && diff <= 9) return true;
+      }
+      return false;
+    };
 
     // Sonuç gün kopyaları - Kilitli (sabitlenmiş) nöbetleri koru, pasif sütunları temizle
     const resultDays = days.map(rawDay => {
@@ -343,35 +379,70 @@ class DutyScheduler {
               if (day.isWeekend) stats[tName].weekend++;
               else stats[tName].weekday++;
             }
-            stats[tName].lastAssignedDay = day.dayNumber;
+            addAssignedDay(tName, day.dayNumber);
           }
         }
       });
     }
 
+    // Açık hafta sonu günlerini bul (Adil hafta sonu dağıtımında mazeret/kıtlık hesabı için)
+    const openWeekendDays = resultDays.filter(d => !d.isClosed && d.isWeekend);
+
+    const countRemainingAvailWeekends = (teacher, afterDayNumber) => {
+      let count = 0;
+      for (let i = 0; i < openWeekendDays.length; i++) {
+        const wd = openWeekendDays[i];
+        if (wd.dayNumber === afterDayNumber) continue;
+        if (teacher.blockedDates && teacher.blockedDates.includes(wd.dateKey)) continue;
+        if (teacher.blockedDays && teacher.blockedDays.includes(wd.dayOfWeek)) continue;
+        if ((stats[teacher.name] && stats[teacher.name].dayCounts[wd.dayNumber] || 0) > 0) continue;
+        count++;
+      }
+      return count;
+    };
+
     // Yardımcı: Adaylar arasından en uygun ve en adil öğretmeni seç
-    const pickBestCandidate = (candidates, day, currentDaily, isWeekendDuty = false) => {
-      const eligible = candidates.filter(t => this.canTeacherWork(t, day, currentDaily, activeColIds));
+    const pickBestCandidate = (candidates, day, isWeekendDuty = false, isEtutDuty = false) => {
+      const eligible = candidates.filter(t => this.canTeacherWork(t, day, day, activeColIds));
       if (eligible.length === 0) return null;
 
       eligible.sort((a, b) => {
         const sA = stats[a.name];
         const sB = stats[b.name];
 
-        let scoreA = sA.total * 10;
-        let scoreB = sB.total * 10;
+        let scoreA = 0;
+        let scoreB = 0;
 
-        if (balanceWeekends && isWeekendDuty) {
-          scoreA += sA.weekend * 15;
-          scoreB += sB.weekend * 15;
+        if (isEtutDuty) {
+          scoreA = sA.etut * 100 + sA.total * 20;
+          scoreB = sB.etut * 100 + sB.total * 20;
+        } else if (balanceWeekends && isWeekendDuty) {
+          // HAFTA SONU ÖNCELİK KURALI:
+          // 0 hafta sonu olan öğretmen her zaman 1 hafta sonu olandan önce gelir (herkese en az 1 hafta sonu!)
+          scoreA = sA.weekend * 1000 + sA.total * 10;
+          scoreB = sB.weekend * 1000 + sB.total * 10;
+
+          // Henüz hiç hafta sonu almamış öğretmenler arasında, müsait hafta sonu daha az olanı öne al (açıkta kalmasın)
+          if (sA.weekend === 0) scoreA += countRemainingAvailWeekends(a, day.dayNumber) * 30;
+          if (sB.weekend === 0) scoreB += countRemainingAvailWeekends(b, day.dayNumber) * 30;
+
+          // 2. hafta sonunu alanlar için ardışık haftalara denk gelmemesini tercih et
+          if (sA.weekend > 0 && hasNearbyWeekendDuty(a.name, day.dayNumber)) scoreA += 40;
+          if (sB.weekend > 0 && hasNearbyWeekendDuty(b.name, day.dayNumber)) scoreB += 40;
+        } else {
+          // HAFTA İÇİ DENGESİ: Toplam nöbet sayısını eşitle (hafta sonu alanlar hafta içi daha az alır -> toplam adil kalır)
+          scoreA = sA.total * 200 + sA.weekday * 15 + sA.weekend * 8 + sA.etut * 5;
+          scoreB = sB.total * 200 + sB.weekday * 15 + sB.weekend * 8 + sB.etut * 5;
         }
 
         if (avoidConsecutive) {
-          if (sA.lastAssignedDay === day.dayNumber - 1) scoreA += 100;
-          if (sB.lastAssignedDay === day.dayNumber - 1) scoreB += 100;
+          if (hasAdjacentDuty(a.name, day.dayNumber)) scoreA += 5000;
+          if (hasAdjacentDuty(b.name, day.dayNumber)) scoreB += 5000;
 
-          if (sA.lastAssignedDay === day.dayNumber - 2) scoreA += 20;
-          if (sB.lastAssignedDay === day.dayNumber - 2) scoreB += 20;
+          if (!isWeekendDuty) {
+            if (hasGap2Duty(a.name, day.dayNumber)) scoreA += 25;
+            if (hasGap2Duty(b.name, day.dayNumber)) scoreB += 25;
+          }
         }
 
         scoreA += Math.random() * 0.5;
@@ -383,52 +454,181 @@ class DutyScheduler {
       return eligible[0];
     };
 
-    // 1. ADIM: Açık günleri gez ve KİLİTLİ OLMAYAN aktif sütun nöbetlerini doldur
+    const assignDutyToDay = (day, colId, teacher) => {
+      day[colId] = teacher.name;
+      stats[teacher.name].total++;
+      if (day.isWeekend) stats[teacher.name].weekend++;
+      else stats[teacher.name].weekday++;
+      addAssignedDay(teacher.name, day.dayNumber);
+    };
+
+    const canPlaceOnWeekendSlot = (teacher, day, colId) => {
+      const withoutSlot = { ...day, [colId]: null };
+      if (!this.canTeacherWork(teacher, day, withoutSlot, activeColIds)) return false;
+      if (avoidConsecutive && hasAdjacentDuty(teacher.name, day.dayNumber)) return false;
+      return true;
+    };
+
+    const replaceWeekendSlot = (day, colId, oldName, newTeacher) => {
+      if (oldName && stats[oldName]) {
+        stats[oldName].total = Math.max(0, stats[oldName].total - 1);
+        stats[oldName].weekend = Math.max(0, stats[oldName].weekend - 1);
+        removeAssignedDay(oldName, day.dayNumber);
+      }
+      assignDutyToDay(day, colId, newTeacher);
+    };
+
+    // 1. ADIM: HAFTA SONU NÖBETLERİNİ ÖNCELİKLİ VE ADİL DAĞIT (Her öğretmene en az 1 hafta sonu hedefi)
+    if (balanceWeekends) {
+      // Kısıtı en fazla (uygun adayı en az) hafta sonu günlerini önce doldur
+      const sortedWeekendDays = [...openWeekendDays].sort((a, b) => {
+        const eligA = allActiveTeachers.filter(t => this.canTeacherWork(t, a, a, activeColIds)).length;
+        const eligB = allActiveTeachers.filter(t => this.canTeacherWork(t, b, b, activeColIds)).length;
+        if (eligA !== eligB) return eligA - eligB;
+        return a.dayNumber - b.dayNumber;
+      });
+
+      for (let i = 0; i < sortedWeekendDays.length; i++) {
+        const day = sortedWeekendDays[i];
+        const locked = day.locked || {};
+        for (let cIdx = 0; cIdx < activeColumns.length; cIdx++) {
+          const col = activeColumns[cIdx];
+          const colId = col.id;
+          if (!locked[colId] || !day[colId]) {
+            const pool = getPoolForColumn(col);
+            const bestTeacher = pickBestCandidate(pool, day, true, false);
+            if (bestTeacher) {
+              assignDutyToDay(day, colId, bestTeacher);
+            }
+          }
+        }
+      }
+
+      // 1B. ADIM: HAFTA SONU ADALET DÜZELTME (Takas / Zincirleme Dengeleme)
+      // 0 hafta sonu kalan (veya en az alan) öğretmenler için 2+ hafta sonu olanlardan güvenli aktarım yap
+      const polishWeekendFairness = (genderCode, pool) => {
+        const genderColIds = activeColumns.filter(c => c.gender === genderCode).map(c => c.id);
+        if (genderColIds.length === 0 || pool.length < 2) return;
+
+        const teacherByName = {};
+        pool.forEach(t => { teacherByName[t.name] = t; });
+
+        for (let pass = 0; pass < 24; pass++) {
+          let improved = false;
+
+          // En az hafta sonu nöbeti olan öğretmenleri (özellikle 0 olanları) sırayla kontrol et
+          const sortedLow = [...pool].sort((a, b) => stats[a.name].weekend - stats[b.name].weekend);
+
+          for (let li = 0; li < sortedLow.length && !improved; li++) {
+            const tLow = sortedLow[li];
+            const lowW = stats[tLow.name].weekend;
+
+            // Kilitli olmayan ve kendisinden en az 2 fazla hafta sonu tutan (lowW + 2 <= highW) slotları ara
+            const highSlots = [];
+            for (let wi = 0; wi < openWeekendDays.length; wi++) {
+              const wd = openWeekendDays[wi];
+              const locked = wd.locked || {};
+              for (let ci = 0; ci < genderColIds.length; ci++) {
+                const cid = genderColIds[ci];
+                if (locked[cid] || !wd[cid]) continue;
+                const holderName = wd[cid];
+                if (stats[holderName] && stats[holderName].weekend >= lowW + 2) {
+                  highSlots.push({ day: wd, colId: cid, holderName });
+                }
+              }
+            }
+
+            if (highSlots.length === 0) continue;
+
+            // 1) Doğrudan aktarım: tLow doğrudan tHigh'ın hafta sonu slotuna geçebiliyor mu?
+            for (let hi = 0; hi < highSlots.length && !improved; hi++) {
+              const hs = highSlots[hi];
+              if (canPlaceOnWeekendSlot(tLow, hs.day, hs.colId)) {
+                replaceWeekendSlot(hs.day, hs.colId, hs.holderName, tLow);
+                improved = true;
+              }
+            }
+
+            // 2) 1 ara adımlı zincir aktarım: tLow -> tMid'in günü, tMid -> tHigh'ın günü
+            if (!improved) {
+              for (let wi = 0; wi < openWeekendDays.length && !improved; wi++) {
+                const midDay = openWeekendDays[wi];
+                const midLocked = midDay.locked || {};
+                for (let ci = 0; ci < genderColIds.length && !improved; ci++) {
+                  const midCol = genderColIds[ci];
+                  if (midLocked[midCol] || !midDay[midCol]) continue;
+                  const midName = midDay[midCol];
+                  if (midName === tLow.name) continue;
+                  const tMid = teacherByName[midName];
+                  if (!tMid) continue;
+                  if (!canPlaceOnWeekendSlot(tLow, midDay, midCol)) continue;
+
+                  // tMid, highSlots'taki bir güne (midDay hariç) geçebiliyor mu?
+                  for (let hi = 0; hi < highSlots.length && !improved; hi++) {
+                    const hs = highSlots[hi];
+                    if (hs.day.dayNumber === midDay.dayNumber) continue;
+                    if (hs.holderName === midName) continue;
+
+                    // tMid'in midDay'den geçici ayrıldığını varsayarak hs.day uygunluğunu kontrol et
+                    removeAssignedDay(midName, midDay.dayNumber);
+                    const midCanTakeHigh = canPlaceOnWeekendSlot(tMid, hs.day, hs.colId);
+                    addAssignedDay(midName, midDay.dayNumber);
+
+                    if (midCanTakeHigh) {
+                      replaceWeekendSlot(midDay, midCol, midName, tLow);
+                      replaceWeekendSlot(hs.day, hs.colId, hs.holderName, tMid);
+                      improved = true;
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          if (!improved) break;
+        }
+      };
+
+      polishWeekendFairness('K', femaleTeachers);
+      polishWeekendFairness('E', maleTeachers);
+    }
+
+    // 2. ADIM: HAFTA İÇİ (veya balanceWeekends kapalıysa tüm günlerin) NÖBETLERİNİ DOLDUR
     for (let i = 0; i < resultDays.length; i++) {
       const day = resultDays[i];
       if (day.isClosed) continue;
+      if (balanceWeekends && day.isWeekend) continue;
       const locked = day.locked || {};
 
-      const daily = {
-        kiz1: day.kiz1, kiz2: day.kiz2, kiz3: day.kiz3,
-        erkek1: day.erkek1, erkek2: day.erkek2, erkek3: day.erkek3,
-        etut: day.etut
-      };
-
-      // Kız (0..3) ve Erkek (0..3) aktif sütunlarını sırayla doldur
       for (let cIdx = 0; cIdx < activeColumns.length; cIdx++) {
         const col = activeColumns[cIdx];
         const colId = col.id;
-        if (!locked[colId] || !daily[colId]) {
+        if (!locked[colId] || !day[colId]) {
           const pool = getPoolForColumn(col);
-          const bestTeacher = pickBestCandidate(pool, day, daily, day.isWeekend);
+          const bestTeacher = pickBestCandidate(pool, day, day.isWeekend, false);
           if (bestTeacher) {
-            daily[colId] = bestTeacher.name;
-            stats[bestTeacher.name].total++;
-            if (day.isWeekend) stats[bestTeacher.name].weekend++;
-            else stats[bestTeacher.name].weekday++;
-            stats[bestTeacher.name].lastAssignedDay = day.dayNumber;
+            assignDutyToDay(day, colId, bestTeacher);
           }
         }
       }
+    }
 
-      // ETÜT NÖBETİ
-      if (enableEtut && day.hasEtut) {
-        if (!locked.etut || !daily.etut) {
-          const etutPool = etutTeachers.length > 0 ? etutTeachers : maleTeachers;
-          const bestEtut = pickBestCandidate(etutPool, day, daily, false);
+    // 3. ADIM: ETÜT NÖBETİ (İsteğe bağlı - Kadın ve Erkek tüm uygun öğretmenler arasında adil dağıtım)
+    if (enableEtut) {
+      for (let i = 0; i < resultDays.length; i++) {
+        const day = resultDays[i];
+        if (day.isClosed || !day.hasEtut) continue;
+        const locked = day.locked || {};
+        if (!locked.etut || !day.etut) {
+          const etutPool = etutTeachers.length > 0 ? etutTeachers : allActiveTeachers;
+          const bestEtut = pickBestCandidate(etutPool, day, false, true);
           if (bestEtut) {
-            daily.etut = bestEtut.name;
+            day.etut = bestEtut.name;
             stats[bestEtut.name].etut++;
-            stats[bestEtut.name].lastAssignedDay = day.dayNumber;
+            addAssignedDay(bestEtut.name, day.dayNumber);
           }
         }
       }
-
-      this.ALL_SLOT_IDS.forEach(slotId => {
-        day[slotId] = daily[slotId];
-      });
-      day.etut = daily.etut;
     }
 
     return {

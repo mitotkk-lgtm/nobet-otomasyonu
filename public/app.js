@@ -8,6 +8,10 @@
   const selectYear = document.getElementById('select-year');
   const btnQuickDistribute = document.getElementById('btn-quick-distribute');
   const btnClearSchedule = document.getElementById('btn-clear-schedule');
+  const btnImportScheduleExcel = document.getElementById('btn-import-schedule-excel');
+  const inputImportScheduleExcel = document.getElementById('input-import-schedule-excel');
+  const btnExportBackupJson = document.getElementById('btn-export-backup-json');
+  const btnImportBackupJson = document.getElementById('btn-import-backup-json');
   const activeDaysCountEl = document.getElementById('active-days-count');
   const closedDaysCountEl = document.getElementById('closed-days-count');
 
@@ -17,19 +21,6 @@
   const rosterTbody = document.getElementById('roster-tbody');
   const femaleStatsTbody = document.getElementById('female-stats-tbody');
   const maleStatsTbody = document.getElementById('male-stats-tbody');
-  const btnConfigColumns = document.getElementById('btn-config-columns');
-  const activeColumnsCountEl = document.getElementById('active-columns-count');
-
-  // Sütun Yapılandırma Modal DOM
-  const modalColumnsConfig = document.getElementById('modal-columns-config');
-  const mFemaleCountPicker = document.getElementById('m-female-count-picker');
-  const mMaleCountPicker = document.getElementById('m-male-count-picker');
-  const mColumnsTotalBadge = document.getElementById('m-columns-total-badge');
-  const mColumnsConfigList = document.getElementById('m-columns-config-list');
-  const btnColumnsModalClose = document.getElementById('btn-columns-modal-close');
-  const btnColumnsModalCancel = document.getElementById('btn-columns-modal-cancel');
-  const btnColumnsModalApply = document.getElementById('btn-columns-modal-apply');
-  const btnColumnsModalApplyRedistribute = document.getElementById('btn-columns-modal-apply-redistribute');
 
   // Başlık ve İmzalar DOM
   const dispInstTop = document.getElementById('disp-inst-top');
@@ -42,9 +33,14 @@
   const dispPrincipal = document.getElementById('disp-principal');
   const dispPrincipalTitle = document.getElementById('disp-principal-title');
 
-  // Navigasyon ve Sekmeler
-  const navTabs = document.querySelectorAll('.nav-tab');
+  // Navigasyon ve Sekmeler + Açılır Menü
+  const navTabs = document.querySelectorAll('.nav-tab[data-tab]');
   const tabPanes = document.querySelectorAll('.tab-pane');
+  const navMenuWrap = document.getElementById('nav-menu-wrap');
+  const btnNavMenuToggle = document.getElementById('btn-nav-menu-toggle');
+  const navMenuDropdown = document.getElementById('nav-menu-dropdown');
+  const navActiveMenuBadge = document.getElementById('nav-active-menu-badge');
+  const navMenuAdminGroup = document.getElementById('nav-menu-admin-group');
 
   // Üst Bar & Dışa Aktarma Butonları
   const btnSaveSchedule = document.getElementById('btn-save-schedule');
@@ -68,8 +64,10 @@
   const wDispMonthDays = document.getElementById('w-disp-month-days');
   const wFemaleCountPicker = document.getElementById('w-female-count-picker');
   const wMaleCountPicker = document.getElementById('w-male-count-picker');
+  const wEtutCountPicker = document.getElementById('w-etut-count-picker');
   const wColumnsTotalBadge = document.getElementById('w-columns-total-badge');
   const wColumnsConfigList = document.getElementById('w-columns-config-list');
+  const wBtnApplyColsOnly = document.getElementById('w-btn-apply-cols-only');
   const wCalendarContainer = document.getElementById('w-calendar-container');
   const wBtnAratatil = document.getElementById('w-btn-aratatil');
   const wBtnOpenAll = document.getElementById('w-btn-open-all');
@@ -140,11 +138,13 @@
   let closedDates = {}; // { '2026-11-14': 'ARA TATİL' }
   let scheduleDays = [];
   let dutyColumns = window.dutyScheduler.getDefaultDutyColumns(); // Kız 0..3 + Erkek 0..3 = Toplam 1..6 dinamik belletici sütunu
+  let showEtutColumn = false; // İsteğe bağlı Etüt sütunu (Sihirbaz Adım 1'den Var/Yok seçilir)
   let monthlySchedules = {}; // { '2026_10': [...], '2026_11': [...] }
   let monthlyClosedDates = {}; // { '2026_10': { ... } }
   let monthlyDutyColumns = {}; // { '2026_10': [...] }
+  let monthlyShowEtut = {}; // { '2026_10': true/false }
   let wizardDutyColumns = window.dutyScheduler.getDefaultDutyColumns();
-  let modalDutyColumns = window.dutyScheduler.getDefaultDutyColumns();
+  let wizardShowEtut = false;
   let currentWizardStep = 1;
   let editingSlot = null; // { dayIndex, role: 'kiz1'|'kiz2'|'kiz3'|'erkek1'|'erkek2'|'erkek3'|'etut' }
 
@@ -206,7 +206,7 @@
   }
 
   function renderColumnsConfigEditor(cfg) {
-    const { femalePicker, malePicker, totalBadge, listEl, getCols, setCols } = cfg;
+    const { femalePicker, malePicker, etutPicker, totalBadge, listEl, getCols, setCols, getEtut, setEtut, onEtutChange } = cfg;
     if (!femalePicker || !malePicker || !listEl) return;
 
     const cols = window.dutyScheduler.normalizeDutyColumns(getCols());
@@ -214,9 +214,10 @@
 
     const femaleCount = cols.filter(c => c.gender === 'K').length;
     const maleCount = cols.filter(c => c.gender === 'E').length;
+    const etutEnabled = typeof getEtut === 'function' ? !!getEtut() : false;
 
     if (totalBadge) {
-      totalBadge.textContent = `Toplam: ${femaleCount + maleCount} / ${MAX_DUTY_COLUMNS} Sütun (Kız: ${femaleCount}, Erkek: ${maleCount})`;
+      totalBadge.textContent = `Toplam: ${femaleCount + maleCount}/${MAX_DUTY_COLUMNS} Belletici • Etüt: ${etutEnabled ? 'Var' : 'Yok'}`;
     }
 
     femalePicker.querySelectorAll('.col-count-btn').forEach(btn => {
@@ -247,6 +248,18 @@
       };
     });
 
+    if (etutPicker && typeof setEtut === 'function') {
+      etutPicker.querySelectorAll('.col-count-btn').forEach(btn => {
+        const wantsEtut = btn.dataset.etut === '1';
+        btn.classList.toggle('active', wantsEtut === etutEnabled);
+        btn.onclick = () => {
+          setEtut(wantsEtut);
+          renderColumnsConfigEditor(cfg);
+          if (typeof onEtutChange === 'function') onEtutChange(wantsEtut);
+        };
+      });
+    }
+
     listEl.innerHTML = '';
     let fSeq = 0;
     let mSeq = 0;
@@ -272,9 +285,7 @@
   }
 
   function updateColumnsCountBadge() {
-    if (activeColumnsCountEl) {
-      activeColumnsCountEl.textContent = String(dutyColumns.length);
-    }
+    // Ana ekranda sütun butonu kaldırıldığı için artık yalnızca Sihirbaz Adım 1 kullanılır
   }
 
   function migrateScheduleDaysList(daysList, legacyCols = null) {
@@ -354,9 +365,12 @@
     closedDates = {};
     scheduleDays = [];
     dutyColumns = window.dutyScheduler.getDefaultDutyColumns();
+    showEtutColumn = false;
     monthlySchedules = {};
     monthlyClosedDates = {};
     monthlyDutyColumns = {};
+    monthlyShowEtut = {};
+    wizardShowEtut = false;
     settings = getDefaultSettings(isAdminUser);
     hasUnsavedChanges = false;
     const badge = document.getElementById('header-last-saved');
@@ -433,6 +447,7 @@
     }
     monthlyClosedDates[monthKey] = JSON.parse(JSON.stringify(closedDates));
     monthlyDutyColumns[monthKey] = JSON.parse(JSON.stringify(dutyColumns));
+    monthlyShowEtut[monthKey] = !!showEtutColumn;
 
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
@@ -446,9 +461,11 @@
       teachers,
       scheduleDays,
       dutyColumns,
+      showEtutColumn: !!showEtutColumn,
       monthlySchedules,
       monthlyClosedDates,
       monthlyDutyColumns,
+      monthlyShowEtut,
       settings,
       lastSaved: lastSavedFormatted,
       savedBy: curUser ? curUser.username : '',
@@ -485,6 +502,9 @@
     } else {
       monthlyDutyColumns = {};
     }
+    monthlyShowEtut = (parsed.monthlyShowEtut && typeof parsed.monthlyShowEtut === 'object')
+      ? { ...parsed.monthlyShowEtut }
+      : {};
 
     const mKey = `${currentYear}_${currentMonth}`;
     const rawCurrentCols = rawMonthlyCols[mKey] || parsed.dutyColumns || null;
@@ -500,6 +520,17 @@
       monthlySchedules[mKey] = scheduleDays;
     } else {
       scheduleDays = [];
+    }
+
+    if (typeof monthlyShowEtut[mKey] === 'boolean') {
+      showEtutColumn = monthlyShowEtut[mKey];
+    } else if (typeof parsed.showEtutColumn === 'boolean') {
+      showEtutColumn = parsed.showEtutColumn;
+      monthlyShowEtut[mKey] = showEtutColumn;
+    } else {
+      // Eski kayıtlardan geçiş: mevcut çizelgede atanmış Etüt varsa göster, yoksa kapalı (isteğe bağlı)
+      showEtutColumn = scheduleDays.some(d => d && !d.isClosed && d.etut);
+      monthlyShowEtut[mKey] = showEtutColumn;
     }
 
     closedDates = (monthlyClosedDates && monthlyClosedDates[mKey]) || parsed.closedDates || {};
@@ -621,6 +652,9 @@
         }
       }
     } else {
+      if (!loadedData && user.schoolName && String(user.schoolName).trim()) {
+        settings.schoolName = String(user.schoolName).trim().toLocaleUpperCase('tr-TR');
+      }
       if (!scheduleDays || scheduleDays.length === 0) {
         scheduleDays = window.dutyScheduler.generateMonthDays(currentYear, currentMonth, closedDates);
       }
@@ -784,6 +818,7 @@
       }
       monthlyClosedDates[oldKey] = closedDates;
       monthlyDutyColumns[oldKey] = JSON.parse(JSON.stringify(dutyColumns));
+      monthlyShowEtut[oldKey] = !!showEtutColumn;
     }
 
     // 2. Yeni ayı ayarla
@@ -799,6 +834,14 @@
       dutyColumns = window.dutyScheduler.normalizeDutyColumns(monthlyDutyColumns[newKey]);
     } else if (!expiredReadOnly) {
       monthlyDutyColumns[newKey] = JSON.parse(JSON.stringify(dutyColumns));
+    }
+    if (typeof monthlyShowEtut[newKey] === 'boolean') {
+      showEtutColumn = monthlyShowEtut[newKey];
+    } else if (monthlySchedules[newKey] && Array.isArray(monthlySchedules[newKey])) {
+      showEtutColumn = monthlySchedules[newKey].some(d => d && !d.isClosed && d.etut);
+      if (!expiredReadOnly) monthlyShowEtut[newKey] = showEtutColumn;
+    } else if (!expiredReadOnly) {
+      monthlyShowEtut[newKey] = !!showEtutColumn;
     }
     updateColumnsCountBadge();
 
@@ -893,21 +936,30 @@
             erkek1: cur.locked.erkek1 ? cur.erkek1 : null,
             erkek2: cur.locked.erkek2 ? cur.erkek2 : null,
             erkek3: cur.locked.erkek3 ? cur.erkek3 : null,
-            etut: cur.locked.etut ? cur.etut : (cur.etut || null)
+            etut: showEtutColumn ? (cur.locked.etut ? cur.etut : (cur.etut || null)) : null
           };
+          if (!showEtutColumn) next.locked.etut = false;
           return next;
         }
         return d;
       });
     }
 
+    const effectiveEnableEtut = showEtutColumn ? !!options.enableEtut : false;
     const result = window.dutyScheduler.distributeDuties(monthDays, teachers, {
       balanceWeekends: true,
       avoidConsecutive: true,
-      enableEtut: false, // Kullanıcı isteği: Etüt nöbetinin otomatik dağıtımı kapalıdır
       ...options,
+      enableEtut: effectiveEnableEtut,
       dutyColumns: activeCols
     });
+
+    if (!showEtutColumn) {
+      result.days.forEach(d => {
+        d.etut = null;
+        if (d.locked) d.locked.etut = false;
+      });
+    }
 
     scheduleDays = result.days;
     renderScheduleTable();
@@ -974,7 +1026,7 @@
           <td colspan="${closedColspan}" class="closed-cell-banner" data-closed-banner="true">
             🏖️ ${day.closedReason || 'YURT KAPALI / TATİL'}
           </td>
-          <td style="color: #94a3b8; font-size: 0.75rem;">-</td>
+          <td class="col-signature" style="color: #94a3b8; font-size: 0.75rem;">-</td>
         `;
       } else {
         activeDays++;
@@ -989,7 +1041,7 @@
           <td>${day.dayName}</td>
           ${dynamicCells}
           <td class="col-etut">${day.hasEtut ? renderSlotButton(day.etut, index, 'etut', 'slot-etut', !!locked.etut) : '<span style="color:#94a3b8; font-size: 0.75rem;">Etüt Yok</span>'}</td>
-          <td style="border-bottom: 1px dotted #94a3b8;"></td>
+          <td class="col-signature" style="border-bottom: 1px dotted #94a3b8;"></td>
         `;
       }
 
@@ -1020,6 +1072,9 @@
 
     syncViewToggles();
     renderPuantajTables();
+    if (typeof syncPayloadToOpenDesktopEokulBot === 'function') {
+      syncPayloadToOpenDesktopEokulBot();
+    }
   }
 
   function renderSlotButton(teacherName, dayIndex, role, typeClass, isLocked = false) {
@@ -1064,13 +1119,15 @@
     // KIZ PANSİYONU İSTATİSTİKLERİ
     femaleStatsTbody.innerHTML = '';
     const femaleTeachers = teachers.filter(t => t.gender === 'K');
-    let fTotalWeekday = 0, fTotalWeekend = 0, fGrandTotal = 0;
+    let fTotalWeekday = 0, fTotalWeekend = 0, fTotalEtut = 0, fGrandTotal = 0, fGrandPoints = 0;
 
     femaleTeachers.forEach((t, idx) => {
-      const s = stats[t.name] || { weekday: 0, weekend: 0, totalDuties: 0 };
+      const s = stats[t.name] || { weekday: 0, weekend: 0, etut: 0, totalDuties: 0, totalPoints: 0 };
       fTotalWeekday += s.weekday;
       fTotalWeekend += s.weekend;
+      fTotalEtut += s.etut;
       fGrandTotal += s.totalDuties;
+      fGrandPoints += s.totalPoints;
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
@@ -1078,7 +1135,9 @@
         <td>${t.name} ${!t.active || t.exempt ? '<span style="color:#dc2626; font-size:0.7rem;">(Muaf)</span>' : ''}</td>
         <td>${s.weekday}</td>
         <td>${s.weekend}</td>
+        <td class="col-stats-etut">${s.etut}</td>
         <td><strong>${s.totalDuties}</strong></td>
+        <td class="col-stats-points" style="color: #be185d; font-weight: 700;">${s.totalPoints}</td>
       `;
       femaleStatsTbody.appendChild(tr);
     });
@@ -1091,7 +1150,9 @@
       <td colspan="2" style="text-align: right;">TOPLAM:</td>
       <td>${fTotalWeekday}</td>
       <td>${fTotalWeekend}</td>
+      <td class="col-stats-etut">${fTotalEtut}</td>
       <td>${fGrandTotal}</td>
+      <td class="col-stats-points" style="color: #be185d; font-weight: 700;">${fGrandPoints}</td>
     `;
     femaleStatsTbody.appendChild(fFoot);
 
@@ -1114,9 +1175,9 @@
         <td>${t.name} ${!t.active || t.exempt ? '<span style="color:#dc2626; font-size:0.7rem;">(Muaf)</span>' : ''}</td>
         <td>${s.weekday}</td>
         <td>${s.weekend}</td>
-        <td>${s.etut}</td>
+        <td class="col-stats-etut">${s.etut}</td>
         <td><strong>${s.totalDuties}</strong></td>
-        <td style="color: #1e40af; font-weight: 700;">${s.totalPoints}</td>
+        <td class="col-stats-points" style="color: #1e40af; font-weight: 700;">${s.totalPoints}</td>
       `;
       maleStatsTbody.appendChild(tr);
     });
@@ -1129,9 +1190,9 @@
       <td colspan="2" style="text-align: right;">TOPLAM:</td>
       <td>${mTotalWeekday}</td>
       <td>${mTotalWeekend}</td>
-      <td>${mTotalEtut}</td>
+      <td class="col-stats-etut">${mTotalEtut}</td>
       <td>${mGrandTotal}</td>
-      <td style="color: #1e40af; font-weight: 700;">${mGrandPoints}</td>
+      <td class="col-stats-points" style="color: #1e40af; font-weight: 700;">${mGrandPoints}</td>
     `;
     maleStatsTbody.appendChild(mFoot);
   }
@@ -1157,7 +1218,14 @@
     candidateTeachersList.innerHTML = '';
     let candidates = [];
     if (role === 'etut') {
-      candidates = teachers.filter(t => t.gender === 'E');
+      // Tüm öğretmenler (Bayan ve Erkek) etüt nöbetçisi seçilebilir; aktif ve Etüt işaretliler üstte listelenir
+      candidates = [...teachers].sort((a, b) => {
+        const activeDiff = ((b.active && !b.exempt) ? 1 : 0) - ((a.active && !a.exempt) ? 1 : 0);
+        if (activeDiff !== 0) return activeDiff;
+        const etutDiff = (b.etutEligible ? 1 : 0) - (a.etutEligible ? 1 : 0);
+        if (etutDiff !== 0) return etutDiff;
+        return 0;
+      });
     } else if (colDef && colDef.gender === 'K') {
       candidates = teachers.filter(t => t.gender === 'K');
     } else if (colDef && colDef.gender === 'E') {
@@ -1221,9 +1289,17 @@
       }
 
       const warningColor = isAlreadyInSameDay ? '#dc2626' : (isConsecutive ? '#854d0e' : '#dc2626');
-      const genderTag = (colDef && colDef.gender === 'A')
-        ? `<span style="color:#64748b; font-size:0.72rem; margin-left:4px;">(${t.gender === 'K' ? 'Kız' : 'Erkek'})</span>`
-        : '';
+      let genderTag = '';
+      if (role === 'etut') {
+        const gLabel = t.gender === 'K' ? 'Bayan' : 'Erkek';
+        const gColor = t.gender === 'K' ? '#be185d' : '#1d4ed8';
+        const etutBadge = t.etutEligible
+          ? ' <span style="background:#fef3c7; color:#b45309; padding:1px 5px; border-radius:4px; font-size:0.68rem; font-weight:700;">Etüt</span>'
+          : '';
+        genderTag = `<span style="color:${gColor}; font-size:0.72rem; font-weight:600; margin-left:5px;">(${gLabel})</span>${etutBadge}`;
+      } else if (colDef && colDef.gender === 'A') {
+        genderTag = `<span style="color:#64748b; font-size:0.72rem; margin-left:4px;">(${t.gender === 'K' ? 'Bayan' : 'Erkek'})</span>`;
+      }
 
       btn.innerHTML = `
         <div>
@@ -1231,7 +1307,7 @@
           <span style="color:${warningColor}; font-size:0.75rem; font-weight:600; margin-left:6px;">${conflictWarning}</span>
         </div>
         <div class="candidate-stats-badge">
-          Toplam: <strong>${tStat.totalDuties}</strong> | H.Sonu: <strong>${tStat.weekend}</strong> ${t.gender === 'E' ? `| Etüt: <strong>${tStat.etut}</strong>` : ''}
+          Toplam: <strong>${tStat.totalDuties}</strong> | H.Sonu: <strong>${tStat.weekend}</strong> | Etüt: <strong>${tStat.etut}</strong>
         </div>
       `;
 
@@ -1288,20 +1364,55 @@
   btnSlotCancel.addEventListener('click', closeSlotEditModal);
 
   // ================= DAĞITIM SİHİRBAZI (WIZARD) =================
+  function syncWizardEtutRuleUI() {
+    const wRuleEtut = document.getElementById('w-rule-etut');
+    const wRuleEtutRow = wRuleEtut ? wRuleEtut.closest('.rule-item') : null;
+    const wRuleEtutDesc = wRuleEtutRow ? wRuleEtutRow.querySelector('.rule-desc') : null;
+    if (!wRuleEtut) return;
+    if (!wizardShowEtut) {
+      wRuleEtut.checked = false;
+      wRuleEtut.disabled = true;
+      if (wRuleEtutRow) wRuleEtutRow.classList.add('rule-disabled');
+      if (wRuleEtutDesc) {
+        wRuleEtutDesc.textContent = 'Adım 1\'de Etüt sütunu "Yok" seçildiği için devre dışıdır. Etüt nöbeti eklemek için Adım 1\'den "Var" seçebilirsiniz.';
+      }
+    } else {
+      wRuleEtut.disabled = false;
+      if (wRuleEtutRow) wRuleEtutRow.classList.remove('rule-disabled');
+      if (wRuleEtutDesc) {
+        wRuleEtutDesc.textContent = 'İşaretlenirse etüt nöbetleri bayan ve erkek öğretmenlerden "Etüt" yetkisi verilenler arasında (hiçbiri seçili değilse tüm aktif kadro arasında) otomatik paylaştırılır.';
+      }
+    }
+  }
+
   function loadWizardColumnsForSelectedMonth() {
     const y = parseInt(wInputYear.value, 10) || currentYear;
     const m = parseInt(wSelectMonth.value, 10);
     const mKey = `${y}_${m}`;
     const sourceCols = (monthlyDutyColumns && monthlyDutyColumns[mKey]) || dutyColumns;
     wizardDutyColumns = window.dutyScheduler.normalizeDutyColumns(JSON.parse(JSON.stringify(sourceCols)));
+
+    if (monthlyShowEtut && typeof monthlyShowEtut[mKey] === 'boolean') {
+      wizardShowEtut = monthlyShowEtut[mKey];
+    } else if (monthlySchedules && Array.isArray(monthlySchedules[mKey])) {
+      wizardShowEtut = monthlySchedules[mKey].some(d => d && !d.isClosed && d.etut);
+    } else {
+      wizardShowEtut = !!showEtutColumn;
+    }
+
     renderColumnsConfigEditor({
       femalePicker: wFemaleCountPicker,
       malePicker: wMaleCountPicker,
+      etutPicker: wEtutCountPicker,
       totalBadge: wColumnsTotalBadge,
       listEl: wColumnsConfigList,
       getCols: () => wizardDutyColumns,
-      setCols: (next) => { wizardDutyColumns = next; }
+      setCols: (next) => { wizardDutyColumns = next; },
+      getEtut: () => wizardShowEtut,
+      setEtut: (val) => { wizardShowEtut = !!val; },
+      onEtutChange: () => syncWizardEtutRuleUI()
     });
+    syncWizardEtutRuleUI();
   }
 
   function openWizard() {
@@ -1312,6 +1423,7 @@
     loadWizardColumnsForSelectedMonth();
     updateWizardStepUI();
     renderWizardMonthDaysCount();
+    renderTeachersList();
     renderWizardCalendar();
     renderWizardTeacherConstraints();
     modalWizard.classList.add('active');
@@ -1333,7 +1445,7 @@
     });
 
     wBtnPrev.disabled = currentWizardStep === 1;
-    if (currentWizardStep === 4) {
+    if (currentWizardStep === 5) {
       wBtnNext.style.display = 'none';
       wBtnFinish.style.display = 'inline-flex';
     } else {
@@ -1343,10 +1455,15 @@
 
     // Adım içeriğini yenile
     if (currentWizardStep === 2) {
-      renderWizardCalendar();
+      renderTeachersList();
     } else if (currentWizardStep === 3) {
+      renderWizardCalendar();
+    } else if (currentWizardStep === 4) {
+      renderWizardTeacherConstraints();
       loadTeacherConstraintForm();
       renderConstraintsList();
+    } else if (currentWizardStep === 5) {
+      syncWizardEtutRuleUI();
     }
 
     // Modal pencere içeriğini en yukarı kaydır
@@ -1576,11 +1693,11 @@
     saveToLocalStorage();
   });
 
-  // Adım Göstergelerine Tıklayarak Doğrudan Geçiş
+  // Adım Göstergelerine Tıklayarak Doğrudan Geçiş (1..5)
   stepBubbles.forEach(bubble => {
     bubble.addEventListener('click', () => {
       const stepNum = parseInt(bubble.dataset.step, 10);
-      if (stepNum && stepNum >= 1 && stepNum <= 4) {
+      if (stepNum && stepNum >= 1 && stepNum <= 5) {
         currentWizardStep = stepNum;
         updateWizardStepUI();
       }
@@ -1604,9 +1721,17 @@
     });
   }
 
+  const wStep3NextInline = document.getElementById('w-step3-next-inline');
+  if (wStep3NextInline) {
+    wStep3NextInline.addEventListener('click', () => {
+      currentWizardStep = 4;
+      updateWizardStepUI();
+    });
+  }
+
   // Wizard İleri / Geri / Bitir
   wBtnNext.addEventListener('click', () => {
-    if (currentWizardStep < 4) {
+    if (currentWizardStep < 5) {
       currentWizardStep++;
       updateWizardStepUI();
     }
@@ -1629,6 +1754,7 @@
     }
     monthlyClosedDates[prevKey] = JSON.parse(JSON.stringify(closedDates));
     monthlyDutyColumns[prevKey] = JSON.parse(JSON.stringify(dutyColumns));
+    monthlyShowEtut[prevKey] = !!showEtutColumn;
 
     currentYear = parseInt(wInputYear.value, 10);
     currentMonth = parseInt(wSelectMonth.value, 10);
@@ -1642,15 +1768,17 @@
         : [];
     }
 
-    // Kullanıcının tercih ettiği Kız (0..3) + Erkek (0..3) = toplam 1..6 belletici sütununu uygula
+    // Kullanıcının tercih ettiği Kız (0..3) + Erkek (0..3) belletici sütunu + isteğe bağlı Etüt tercihini uygula
     dutyColumns = window.dutyScheduler.normalizeDutyColumns(wizardDutyColumns);
+    showEtutColumn = !!wizardShowEtut;
     monthlyDutyColumns[mKey] = JSON.parse(JSON.stringify(dutyColumns));
+    monthlyShowEtut[mKey] = showEtutColumn;
 
     applySettingsToUI();
     runDistribution({
       balanceWeekends: document.getElementById('w-rule-weekend').checked,
       avoidConsecutive: document.getElementById('w-rule-consecutive').checked,
-      enableEtut: document.getElementById('w-rule-etut').checked,
+      enableEtut: showEtutColumn && document.getElementById('w-rule-etut').checked,
       dutyColumns: dutyColumns
     });
 
@@ -1660,8 +1788,72 @@
     const remNote = (!rightRes.unlimited && typeof rightRes.remaining === 'number')
       ? `\n(Kalan Yeni Nöbet Hazırlama Hakkınız: ${rightRes.remaining} / ${rightRes.limit})`
       : '';
-    alert(`🎉 ${window.dutyScheduler.monthNames[currentMonth]} ${currentYear} (${dutyColumns.length} Belletici Sütunu) Nöbet Dağıtımı Başarıyla Tamamlandı!${remNote}`);
+    const etutNote = showEtutColumn ? ' + Etüt' : '';
+    alert(`🎉 ${window.dutyScheduler.monthNames[currentMonth]} ${currentYear} (${dutyColumns.length} Belletici Sütunu${etutNote}) Nöbet Dağıtımı Başarıyla Tamamlandı!${remNote}`);
   });
+
+  if (wBtnApplyColsOnly) {
+    wBtnApplyColsOnly.addEventListener('click', () => {
+      if (!ensureNotExpiredOrAlert()) return;
+
+      const prevKey = `${currentYear}_${currentMonth}`;
+      if (scheduleDays && scheduleDays.length > 0) {
+        monthlySchedules[prevKey] = JSON.parse(JSON.stringify(scheduleDays));
+      }
+      monthlyClosedDates[prevKey] = JSON.parse(JSON.stringify(closedDates));
+      monthlyDutyColumns[prevKey] = JSON.parse(JSON.stringify(dutyColumns));
+      monthlyShowEtut[prevKey] = !!showEtutColumn;
+
+      const targetYear = parseInt(wInputYear.value, 10) || currentYear;
+      const targetMonth = parseInt(wSelectMonth.value, 10);
+      const targetKey = `${targetYear}_${targetMonth}`;
+
+      currentYear = targetYear;
+      currentMonth = targetMonth;
+      selectYear.value = currentYear;
+      selectMonth.value = currentMonth;
+
+      if (targetKey !== prevKey) {
+        closedDates = monthlyClosedDates[targetKey] || {};
+        scheduleDays = (monthlySchedules[targetKey] && monthlySchedules[targetKey].length > 0)
+          ? migrateScheduleDaysList(JSON.parse(JSON.stringify(monthlySchedules[targetKey])))
+          : window.dutyScheduler.generateMonthDays(currentYear, currentMonth, closedDates);
+      }
+
+      dutyColumns = window.dutyScheduler.normalizeDutyColumns(wizardDutyColumns);
+      showEtutColumn = !!wizardShowEtut;
+      monthlyDutyColumns[targetKey] = JSON.parse(JSON.stringify(dutyColumns));
+      monthlyShowEtut[targetKey] = showEtutColumn;
+
+      // Kullanılmayan belletici sütunlarını ve kapalıysa Etüt atamalarını temizle
+      const activeSet = new Set(getActiveColumnIds());
+      scheduleDays.forEach(day => {
+        window.dutyScheduler.ALL_SLOT_IDS.forEach(slotId => {
+          if (!activeSet.has(slotId)) {
+            day[slotId] = null;
+            if (day.locked) day.locked[slotId] = false;
+          }
+        });
+        if (!showEtutColumn) {
+          day.etut = null;
+          if (day.locked) day.locked.etut = false;
+        }
+      });
+
+      applySettingsToUI();
+      renderScheduleTable();
+      renderStatsTables();
+      renderHolidaysCalendar();
+      markAsUnsaved();
+      closeWizard();
+      switchTab('tab-schedule');
+      showToast(
+        'Sütun Tercihleri Uygulandı',
+        `${dutyColumns.length} Belletici Sütunu • Etüt: ${showEtutColumn ? 'Var' : 'Yok'} olarak güncellendi.`,
+        'info'
+      );
+    });
+  }
 
   btnOpenWizard.addEventListener('click', openWizard);
   btnWizardClose.addEventListener('click', closeWizard);
@@ -1677,67 +1869,6 @@
     renderWizardCalendar();
     loadTeacherConstraintForm();
   });
-
-  // ================= SÜTUN YAPILANDIRMA MODALI (TOOLBAR) =================
-  function openColumnsModal() {
-    if (!ensureNotExpiredOrAlert()) return;
-    modalDutyColumns = window.dutyScheduler.normalizeDutyColumns(JSON.parse(JSON.stringify(dutyColumns)));
-    renderColumnsConfigEditor({
-      femalePicker: mFemaleCountPicker,
-      malePicker: mMaleCountPicker,
-      totalBadge: mColumnsTotalBadge,
-      listEl: mColumnsConfigList,
-      getCols: () => modalDutyColumns,
-      setCols: (next) => { modalDutyColumns = next; }
-    });
-    if (modalColumnsConfig) modalColumnsConfig.classList.add('active');
-  }
-
-  function closeColumnsModal() {
-    if (modalColumnsConfig) modalColumnsConfig.classList.remove('active');
-  }
-
-  async function applyModalColumns(redistribute) {
-    if (!ensureNotExpiredOrAlert()) return;
-    let rightRes = null;
-    if (redistribute) {
-      rightRes = await consumeScheduleRightOrAlert();
-      if (!rightRes) return;
-    }
-
-    dutyColumns = window.dutyScheduler.normalizeDutyColumns(modalDutyColumns);
-    const mKey = `${currentYear}_${currentMonth}`;
-    monthlyDutyColumns[mKey] = JSON.parse(JSON.stringify(dutyColumns));
-
-    // Kullanılmayan sütunlardaki eski atamaları temizle
-    const activeSet = new Set(getActiveColumnIds());
-    scheduleDays.forEach(day => {
-      window.dutyScheduler.ALL_SLOT_IDS.forEach(slotId => {
-        if (!activeSet.has(slotId)) {
-          day[slotId] = null;
-          if (day.locked) day.locked[slotId] = false;
-        }
-      });
-    });
-
-    closeColumnsModal();
-
-    if (redistribute) {
-      runDistribution({ dutyColumns });
-      showToast('Sütunlar Güncellendi ve Dağıtıldı', `Çizelge ${dutyColumns.length} belletici sütunu ile yeniden dağıtıldı.`, 'success');
-    } else {
-      renderScheduleTable();
-      renderStatsTables();
-      markAsUnsaved();
-      showToast('Sütun Tercihleri Uygulandı', `Çizelge ${dutyColumns.length} belletici sütunu olarak güncellendi.`, 'info');
-    }
-  }
-
-  if (btnConfigColumns) btnConfigColumns.addEventListener('click', openColumnsModal);
-  if (btnColumnsModalClose) btnColumnsModalClose.addEventListener('click', closeColumnsModal);
-  if (btnColumnsModalCancel) btnColumnsModalCancel.addEventListener('click', closeColumnsModal);
-  if (btnColumnsModalApply) btnColumnsModalApply.addEventListener('click', () => applyModalColumns(false));
-  if (btnColumnsModalApplyRedistribute) btnColumnsModalApplyRedistribute.addEventListener('click', () => applyModalColumns(true));
 
   // ================= TAB 2: ÖĞRETMEN YÖNETİMİ =================
   function renderTeachersList() {
@@ -1787,11 +1918,19 @@
         <div class="teacher-card-badges">${badges.join('')}</div>
       </div>
       <div class="teacher-card-actions">
+        <button class="btn btn-secondary btn-sm btn-toggle-etut ${t.etutEligible ? 'is-etut-active' : ''}" title="${t.etutEligible ? 'Etüt Nöbeti Yetkisini Kaldır' : 'Etüt Nöbeti Tutabilir Olarak İşaretle'}">${t.etutEligible ? '📚 Etüt ✓' : 'Etüt'}</button>
         <button class="btn btn-secondary btn-sm btn-edit-teacher" title="Öğretmeni ve okul bilgisini düzenle">✏️</button>
         <button class="btn btn-secondary btn-sm btn-toggle-active" title="Aktif/Pasif">${t.active ? 'Aktif' : 'Pasif'}</button>
         <button class="btn btn-outline-danger btn-sm btn-delete-teacher" title="Sil">🗑️</button>
       </div>
     `;
+
+    card.querySelector('.btn-toggle-etut').addEventListener('click', () => {
+      if (!ensureNotExpiredOrAlert()) return;
+      t.etutEligible = !t.etutEligible;
+      saveToLocalStorage();
+      renderTeachersList();
+    });
 
     card.querySelector('.btn-edit-teacher').addEventListener('click', () => {
       if (!ensureNotExpiredOrAlert()) return;
@@ -2183,11 +2322,13 @@
   const btnPdfModalCancel = document.getElementById('btn-pdf-modal-cancel');
   const btnPdfModalConfirm = document.getElementById('btn-pdf-modal-confirm');
   const btnPdfModalPrint = document.getElementById('btn-pdf-modal-print');
+  const pdfOptEtutWrap = document.getElementById('pdf-opt-etut-wrap');
   const pdfOptEtut = document.getElementById('pdf-opt-etut');
+  const pdfOptSigCol = document.getElementById('pdf-opt-sig-col');
   const pdfOptStats = document.getElementById('pdf-opt-stats');
   const pdfOptSignatures = document.getElementById('pdf-opt-signatures');
 
-  const chkViewEtut = document.getElementById('chk-view-etut');
+  const chkViewSigCol = document.getElementById('chk-view-sig-col');
   const chkViewStats = document.getElementById('chk-view-stats');
 
   function syncClosedBannerColspans(hideEtut) {
@@ -2201,27 +2342,30 @@
     const printableRoster = document.getElementById('printable-roster');
     if (!printableRoster) return;
 
-    const hideEtut = !!(chkViewEtut && !chkViewEtut.checked);
-    if (hideEtut) {
-      printableRoster.classList.add('hide-etut-col');
-    } else {
-      printableRoster.classList.remove('hide-etut-col');
-    }
+    const hideEtut = !showEtutColumn;
+    printableRoster.classList.toggle('hide-etut-col', hideEtut);
     syncClosedBannerColspans(hideEtut);
 
-    if (chkViewStats && !chkViewStats.checked) {
-      printableRoster.classList.add('hide-stats-section');
-    } else {
-      printableRoster.classList.remove('hide-stats-section');
-    }
+    const hideSigCol = !!(chkViewSigCol && !chkViewSigCol.checked);
+    printableRoster.classList.toggle('hide-sig-col', hideSigCol);
+
+    const hideStats = !!(chkViewStats && !chkViewStats.checked);
+    printableRoster.classList.toggle('hide-stats-section', hideStats);
+  }
+
+  function openPdfExportModal() {
+    if (pdfOptEtutWrap) pdfOptEtutWrap.style.display = showEtutColumn ? '' : 'none';
+    if (pdfOptEtut) pdfOptEtut.checked = !!showEtutColumn;
+    if (pdfOptSigCol && chkViewSigCol) pdfOptSigCol.checked = chkViewSigCol.checked;
+    if (pdfOptStats && chkViewStats) pdfOptStats.checked = chkViewStats.checked;
+    modalPdfExport.classList.add('active');
   }
 
   // PDF Seçenekleri Modalını Aç
   btnExportPdf.addEventListener('click', () => {
+    closeNavMenu();
     if (!ensureExportRightCheck()) return;
-    if (pdfOptEtut && chkViewEtut) pdfOptEtut.checked = chkViewEtut.checked;
-    if (pdfOptStats && chkViewStats) pdfOptStats.checked = chkViewStats.checked;
-    modalPdfExport.classList.add('active');
+    openPdfExportModal();
   });
 
   if (btnPdfModalClose) btnPdfModalClose.addEventListener('click', () => modalPdfExport.classList.remove('active'));
@@ -2234,6 +2378,7 @@
       modalPdfExport.classList.remove('active');
       generatePdfWithOptions({
         includeEtut: pdfOptEtut ? pdfOptEtut.checked : true,
+        includeSigCol: pdfOptSigCol ? pdfOptSigCol.checked : true,
         includeStats: pdfOptStats ? pdfOptStats.checked : true,
         includeSignatures: pdfOptSignatures ? pdfOptSignatures.checked : true
       });
@@ -2247,6 +2392,7 @@
       modalPdfExport.classList.remove('active');
       printWithOptions({
         includeEtut: pdfOptEtut ? pdfOptEtut.checked : true,
+        includeSigCol: pdfOptSigCol ? pdfOptSigCol.checked : true,
         includeStats: pdfOptStats ? pdfOptStats.checked : true,
         includeSignatures: pdfOptSignatures ? pdfOptSignatures.checked : true
       });
@@ -2385,6 +2531,7 @@
     printableRoster.classList.toggle('pdf-spacious', useSpacious);
     printableRoster.classList.toggle('pdf-compact', useCompact);
     printableRoster.classList.toggle('hide-etut-col', !opts.includeEtut);
+    printableRoster.classList.toggle('hide-sig-col', opts.includeSigCol === false);
     printableRoster.classList.toggle('hide-stats-section', !opts.includeStats);
     printableRoster.classList.toggle('hide-signatures', !opts.includeSignatures);
     syncClosedBannerColspans(!opts.includeEtut);
@@ -2401,8 +2548,8 @@
 
     const cleanup = () => {
       btnExportPdf.disabled = false;
-      btnExportPdf.innerHTML = '<span>📄</span> PDF Olarak Kaydet';
-      printableRoster.classList.remove('pdf-single-page', 'pdf-spacious', 'pdf-compact', 'hide-signatures');
+      btnExportPdf.innerHTML = '<span>📄</span> PDF Kaydet';
+      printableRoster.classList.remove('pdf-single-page', 'pdf-spacious', 'pdf-compact', 'hide-signatures', 'hide-sig-col');
       lockEls.forEach(el => el.style.removeProperty('display'));
       syncViewToggles();
     };
@@ -2425,6 +2572,7 @@
   function printWithOptions(opts) {
     const printableRoster = document.getElementById('printable-roster');
     printableRoster.classList.toggle('hide-etut-col', !opts.includeEtut);
+    printableRoster.classList.toggle('hide-sig-col', opts.includeSigCol === false);
     printableRoster.classList.toggle('hide-stats-section', !opts.includeStats);
     printableRoster.classList.toggle('hide-signatures', !opts.includeSignatures);
     syncClosedBannerColspans(!opts.includeEtut);
@@ -2434,81 +2582,860 @@
 
     window.print();
     setTimeout(() => {
-      printableRoster.classList.remove('hide-signatures');
+      printableRoster.classList.remove('hide-signatures', 'hide-sig-col');
       lockEls.forEach(el => el.style.removeProperty('display'));
       syncViewToggles();
     }, 1000);
   }
 
-  // e-Okul / e-Pansiyon Tarayıcı Eklentisi İçin Aktarım Dosyası (.json) İndir
+  // ================= EXCEL / JSON NÖBET ÇİZELGESİ İÇERİ AKTARMA & TAM YEDEK =================
+  function normalizeImportText(str) {
+    return String(str || '')
+      .toLocaleUpperCase('tr-TR')
+      .replace(/Ç/g, 'C')
+      .replace(/Ğ/g, 'G')
+      .replace(/İ/g, 'I')
+      .replace(/I/g, 'I')
+      .replace(/Ö/g, 'O')
+      .replace(/Ş/g, 'S')
+      .replace(/Ü/g, 'U')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function parseExcelDateVal(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    if (typeof raw === 'number' && raw > 30000 && raw < 80000) {
+      if (window.XLSX && XLSX.SSF && typeof XLSX.SSF.parse_date_code === 'function') {
+        const d = XLSX.SSF.parse_date_code(raw);
+        if (d && d.y >= 2000 && d.y <= 2100 && d.m >= 1 && d.m <= 12 && d.d >= 1 && d.d <= 31) {
+          return { year: d.y, month: d.m - 1, day: d.d };
+        }
+      }
+      const utcDays = Math.floor(raw - 25569);
+      const dt = new Date(utcDays * 86400 * 1000);
+      if (!isNaN(dt.getTime())) {
+        return { year: dt.getUTCFullYear(), month: dt.getUTCMonth(), day: dt.getUTCDate() };
+      }
+    }
+    const s = String(raw).trim();
+    let m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (m) {
+      const dd = parseInt(m[1], 10);
+      const mm = parseInt(m[2], 10);
+      const yy = parseInt(m[3], 10);
+      if (yy >= 2000 && yy <= 2100 && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+        return { year: yy, month: mm - 1, day: dd };
+      }
+    }
+    m = s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
+    if (m) {
+      const yy = parseInt(m[1], 10);
+      const mm = parseInt(m[2], 10);
+      const dd = parseInt(m[3], 10);
+      if (yy >= 2000 && yy <= 2100 && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+        return { year: yy, month: mm - 1, day: dd };
+      }
+    }
+    return null;
+  }
+
+  function ensureYearSelectOption(yearVal) {
+    if (!selectYear) return;
+    const str = String(yearVal);
+    const exists = Array.from(selectYear.options).some(o => o.value === str);
+    if (!exists) {
+      const opt = document.createElement('option');
+      opt.value = str;
+      opt.textContent = str;
+      selectYear.appendChild(opt);
+    }
+  }
+
+  function resolveOrAddTeacherByName(rawName, preferredGender) {
+    const clean = String(rawName || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return { name: '', added: false };
+    const norm = normalizeImportText(clean);
+    if (
+      !norm ||
+      norm === '-' ||
+      norm === 'YOK' ||
+      norm === 'BOS' ||
+      norm === 'ETUT YOK' ||
+      norm.includes('NOBETCI SEC') ||
+      norm.includes('KAPALI') ||
+      norm.includes('ARA TATIL')
+    ) {
+      return { name: '', added: false };
+    }
+
+    const existing = teachers.find(t => normalizeImportText(t.name) === norm);
+    if (existing) {
+      return { name: existing.name, added: false };
+    }
+
+    const displayName = clean.toLocaleUpperCase('tr-TR');
+    const gender = preferredGender === 'K' ? 'K' : 'E';
+    const maxId = teachers.reduce((mx, t) => Math.max(mx, Number(t.id) || 0), 0);
+    teachers.push(normalizeTeacherRecord({
+      id: maxId + 1,
+      name: displayName,
+      gender,
+      active: true,
+      exempt: false,
+      schoolType: 'own',
+      externalSchoolName: '',
+      blockedDates: [],
+      blockedWeekdays: []
+    }));
+    return { name: displayName, added: true };
+  }
+
+  function importEokulJsonSchedule(parsed) {
+    const targetYear = parseInt(parsed.year, 10) || currentYear;
+    const targetMonth = typeof parsed.month === 'number' ? parsed.month : currentMonth;
+    const rawCols = (parsed.columns || []).filter(c => c && c.type !== 'etut' && c.key !== 'etut');
+    const normalizedCols = window.dutyScheduler.normalizeDutyColumns(
+      rawCols.map(c => ({ id: c.key, title: c.title, gender: c.gender || 'E' }))
+    );
+
+    const newClosed = {};
+    const byDateKey = {};
+    (parsed.days || []).forEach(d => {
+      if (d && d.dateKey) byDateKey[d.dateKey] = d;
+    });
+
+    let assignedCount = 0;
+    let addedTeachers = 0;
+
+    const monthDays = window.dutyScheduler.generateMonthDays(targetYear, targetMonth, {});
+    monthDays.forEach(day => {
+      const src = byDateKey[day.dateKey];
+      if (!src) return;
+      if (src.isClosed) {
+        day.isClosed = true;
+        day.closedReason = src.closedReason || 'Yurt Kapalı';
+        newClosed[day.dateKey] = day.closedReason;
+        return;
+      }
+      const srcSlots = src.slots || {};
+      normalizedCols.forEach((col, idx) => {
+        const srcColKey = rawCols[idx] ? rawCols[idx].key : col.id;
+        const rawTeacher = srcSlots[srcColKey] || srcSlots[col.id] || '';
+        const res = resolveOrAddTeacherByName(rawTeacher, col.gender);
+        if (res.name) {
+          day[col.id] = res.name;
+          assignedCount++;
+          if (res.added) addedTeachers++;
+        }
+      });
+      if (srcSlots.etut) {
+        const resE = resolveOrAddTeacherByName(srcSlots.etut, 'E');
+        if (resE.name) {
+          day.etut = resE.name;
+          assignedCount++;
+          if (resE.added) addedTeachers++;
+        }
+      }
+    });
+
+    currentYear = targetYear;
+    currentMonth = targetMonth;
+    ensureYearSelectOption(currentYear);
+    dutyColumns = normalizedCols;
+    closedDates = newClosed;
+    scheduleDays = monthDays;
+
+    const mKey = `${currentYear}_${currentMonth}`;
+    monthlySchedules[mKey] = scheduleDays;
+    monthlyClosedDates[mKey] = closedDates;
+    monthlyDutyColumns[mKey] = JSON.parse(JSON.stringify(dutyColumns));
+    showEtutColumn = monthDays.some(d => d && !d.isClosed && d.etut);
+    monthlyShowEtut[mKey] = showEtutColumn;
+
+    renderFullWorkspaceUI();
+    saveToLocalStorage();
+    const mName = window.dutyScheduler.monthNames[currentMonth] || '';
+    showToast(
+      'Nöbet Dosyası Yüklendi',
+      `${currentYear} ${mName} — ${assignedCount} görev aktarıldı` +
+      (addedTeachers > 0 ? ` (${addedTeachers} yeni öğretmen kadroya eklendi).` : '.'),
+      'success'
+    );
+  }
+
+  function importScheduleFromExcelWorkbook(workbook) {
+    if (!workbook || !Array.isArray(workbook.SheetNames) || workbook.SheetNames.length === 0) {
+      throw new Error('Excel çalışma kitabında sayfa bulunamadı.');
+    }
+
+    let bestCandidate = null;
+
+    for (const sheetName of workbook.SheetNames) {
+      const ws = workbook.Sheets[sheetName];
+      if (!ws || !ws['!ref']) continue;
+
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      const maxScanRow = Math.min(range.e.r, 18);
+      const maxCol = Math.min(range.e.c, 20);
+
+      // Birleştirilmiş başlık hücrelerini (örn. D1:E1 = "ERKEK PANSİYONU") matrise yay
+      const mergedTextMap = {};
+      (ws['!merges'] || []).forEach(mg => {
+        if (mg.s.r > maxScanRow) return;
+        const addr = XLSX.utils.encode_cell({ r: mg.s.r, c: mg.s.c });
+        const cell = ws[addr];
+        const val = cell ? (cell.w !== undefined ? cell.w : cell.v) : '';
+        if (val === undefined || val === null || String(val).trim() === '') return;
+        for (let rr = mg.s.r; rr <= Math.min(mg.e.r, maxScanRow); rr++) {
+          for (let cc = mg.s.c; cc <= Math.min(mg.e.c, maxCol); cc++) {
+            mergedTextMap[`${rr}_${cc}`] = String(val).trim();
+          }
+        }
+      });
+
+      const getCellRaw = (r, c) => {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        const cell = ws[addr];
+        if (!cell) return '';
+        return cell.v !== undefined ? cell.v : (cell.w !== undefined ? cell.w : '');
+      };
+
+      const getHeaderText = (r, c) => {
+        const raw = getCellRaw(r, c);
+        if (raw !== '' && raw !== null && raw !== undefined) return String(raw).trim();
+        return mergedTextMap[`${r}_${c}`] || '';
+      };
+
+      // TARİH başlık satırını ve sütununu bul
+      let headerRow = -1;
+      let dateCol = -1;
+      for (let r = range.s.r; r <= maxScanRow; r++) {
+        for (let c = range.s.c; c <= Math.min(maxCol, 5); c++) {
+          const hn = normalizeImportText(getHeaderText(r, c));
+          if (hn === 'TARIH' || hn === 'TARIHI') {
+            headerRow = r;
+            dateCol = c;
+            break;
+          }
+        }
+        if (headerRow >= 0) break;
+      }
+
+      if (headerRow < 0) continue;
+
+      // Tarih satırlarını topla
+      const dateRows = [];
+      for (let r = headerRow + 1; r <= Math.min(range.e.r, headerRow + 60); r++) {
+        const parsedDt = parseExcelDateVal(getCellRaw(r, dateCol));
+        if (parsedDt) {
+          dateRows.push({ r, dt: parsedDt });
+        }
+      }
+
+      if (dateRows.length === 0) continue;
+
+      const sheetNorm = normalizeImportText(sheetName);
+      const nameBonus = (sheetNorm.includes('NOBET') || sheetNorm.includes('CIZELGE')) ? 50 : 0;
+      const score = dateRows.length * 10 + nameBonus;
+
+      if (!bestCandidate || score > bestCandidate.score) {
+        bestCandidate = {
+          sheetName,
+          ws,
+          range,
+          headerRow,
+          dateCol,
+          dateRows,
+          maxCol,
+          getCellRaw,
+          getHeaderText,
+          score
+        };
+      }
+    }
+
+    if (!bestCandidate) {
+      throw new Error('Excel dosyasında "TARİH" sütununa sahip geçerli bir nöbet çizelgesi bulunamadı.');
+    }
+
+    const { headerRow, dateCol, dateRows, maxCol, getCellRaw, getHeaderText } = bestCandidate;
+
+    // Nöbet sütunlarını ve Etüt sütununu algıla
+    const detectedDutyCols = [];
+    let etutCol = -1;
+
+    for (let c = dateCol + 1; c <= maxCol; c++) {
+      const hRaw = getHeaderText(headerRow, c);
+      const hn = normalizeImportText(hRaw);
+
+      if (hn === 'GUN' || hn === 'GUNU' || hn === 'GUNLER') continue;
+      if (hn === 'IMZA' || hn === 'ACIKLAMA') break;
+      if (hn === 'TOPLAM' || hn === 'HAFTA SONU' || hn === 'HAFTA ICI' || hn === 'PUAN' || hn === 'SIRA') break;
+
+      if (hn.includes('ETUT')) {
+        etutCol = c;
+        break;
+      }
+
+      if (!hn) {
+        // Boş başlık: altında bu sütunda öğretmen adı varsa (birleşmemiş ikinci sütun gibi) dahil et, yoksa özet ayırıcıdır -> dur
+        const hasValues = dateRows.some(dr => String(getCellRaw(dr.r, c) || '').trim().length >= 3);
+        if (!hasValues) {
+          if (detectedDutyCols.length > 0) break;
+          continue;
+        }
+      }
+
+      let gender = null;
+      if (hn.includes('KIZ') || hn.includes('KADIN') || hn.includes('BAYAN')) {
+        gender = 'K';
+      } else if (hn.includes('ERKEK') || hn.includes('BAY')) {
+        gender = 'E';
+      } else {
+        // Başlıkta cinsiyet yoksa (örn. "1. BELLETMEN") mevcut kadrodaki öğretmenlerden tahmin et
+        let kHits = 0, eHits = 0;
+        dateRows.forEach(dr => {
+          const n = normalizeImportText(getCellRaw(dr.r, c));
+          const found = teachers.find(t => normalizeImportText(t.name) === n);
+          if (found) {
+            if (found.gender === 'K') kHits++;
+            else eHits++;
+          }
+        });
+        gender = kHits > eHits ? 'K' : 'E';
+      }
+
+      detectedDutyCols.push({
+        colIndex: c,
+        rawTitle: hRaw || (gender === 'K' ? 'KIZ PANSİYONU' : 'ERKEK PANSİYONU'),
+        gender
+      });
+
+      if (detectedDutyCols.length >= 6) break;
+    }
+
+    if (detectedDutyCols.length === 0) {
+      throw new Error('Excel tablosunda Kız/Erkek/Belletmen nöbet sütunları algılanamadı.');
+    }
+
+    // Aynı başlıklı birleşik sütunlara numara ver (örn. ERKEK PANSİYONU -> (1), (2))
+    const titleCounts = {};
+    detectedDutyCols.forEach(dc => {
+      const k = normalizeImportText(dc.rawTitle);
+      titleCounts[k] = (titleCounts[k] || 0) + 1;
+    });
+    const titleSeen = {};
+    const rawColsForScheduler = detectedDutyCols.map(dc => {
+      const k = normalizeImportText(dc.rawTitle);
+      titleSeen[k] = (titleSeen[k] || 0) + 1;
+      const finalTitle = titleCounts[k] > 1 && !/\(\d+\)/.test(dc.rawTitle)
+        ? `${dc.rawTitle} (${titleSeen[k]})`
+        : dc.rawTitle;
+      return { title: finalTitle, gender: dc.gender, colIndex: dc.colIndex };
+    });
+
+    const normalizedCols = window.dutyScheduler.normalizeDutyColumns(rawColsForScheduler);
+
+    // Normalize sonrası her normalizedCol için kaynak Excel sütununu eşle (Kız 0..2, Erkek 0..2 sırasıyla)
+    const fSrc = rawColsForScheduler.filter(c => c.gender === 'K');
+    const eSrc = rawColsForScheduler.filter(c => c.gender !== 'K');
+    let fPtr = 0, ePtr = 0;
+    const mappedCols = normalizedCols.map(nc => {
+      const src = nc.gender === 'K' ? fSrc[fPtr++] : eSrc[ePtr++];
+      return { ...nc, excelColIndex: src ? src.colIndex : -1 };
+    });
+
+    // Hedef yıl ve ayı en çok geçen tarih satırlarından belirle
+    const ymCounts = {};
+    dateRows.forEach(dr => {
+      const key = `${dr.dt.year}_${dr.dt.month}`;
+      ymCounts[key] = (ymCounts[key] || 0) + 1;
+    });
+    const bestYm = Object.keys(ymCounts).sort((a, b) => ymCounts[b] - ymCounts[a])[0];
+    const [targetYear, targetMonth] = bestYm.split('_').map(v => parseInt(v, 10));
+
+    const monthDays = window.dutyScheduler.generateMonthDays(targetYear, targetMonth, {});
+    const dayByKey = {};
+    monthDays.forEach(d => { dayByKey[d.dateKey] = d; });
+
+    const newClosed = {};
+    let assignedCount = 0;
+    let addedTeachers = 0;
+    let closedCount = 0;
+
+    dateRows.forEach(dr => {
+      if (dr.dt.year !== targetYear || dr.dt.month !== targetMonth) return;
+      const dKey = window.dutyScheduler.formatDateKey(dr.dt.year, dr.dt.month, dr.dt.day);
+      const day = dayByKey[dKey];
+      if (!day) return;
+
+      // Kapalı / Ara Tatil kontrolü (öğretmen adlarında "BAYRAM" vb. geçebileceği için yalnızca açık tatil/kapalı ifadelerini eşleştir)
+      const rowTexts = mappedCols
+        .map(mc => (mc.excelColIndex >= 0 ? String(getCellRaw(dr.r, mc.excelColIndex) || '').trim() : ''))
+        .filter(Boolean);
+      const closedText = rowTexts.length <= 1
+        ? rowTexts.find(t => {
+            const nt = normalizeImportText(t);
+            return (
+              nt.startsWith('KAPALI') ||
+              nt.includes('YURT KAPALI') ||
+              nt.includes('ARA TATIL') ||
+              nt.includes('RESMI TATIL') ||
+              nt.includes('BAYRAM TATIL') ||
+              nt === 'TATIL'
+            );
+          })
+        : null;
+
+      if (closedText) {
+        day.isClosed = true;
+        const mReason = closedText.match(/\(([^)]+)\)/);
+        day.closedReason = mReason ? mReason[1].trim() : closedText;
+        newClosed[dKey] = day.closedReason;
+        closedCount++;
+        return;
+      }
+
+      mappedCols.forEach(mc => {
+        if (mc.excelColIndex < 0) return;
+        const rawVal = getCellRaw(dr.r, mc.excelColIndex);
+        const res = resolveOrAddTeacherByName(rawVal, mc.gender);
+        if (res.name) {
+          day[mc.id] = res.name;
+          assignedCount++;
+          if (res.added) addedTeachers++;
+        }
+      });
+
+      if (etutCol >= 0) {
+        const rawEtut = getCellRaw(dr.r, etutCol);
+        const resE = resolveOrAddTeacherByName(rawEtut, 'E');
+        if (resE.name) {
+          day.etut = resE.name;
+          assignedCount++;
+          if (resE.added) addedTeachers++;
+        }
+      }
+    });
+
+    currentYear = targetYear;
+    currentMonth = targetMonth;
+    ensureYearSelectOption(currentYear);
+    dutyColumns = normalizedCols;
+    closedDates = newClosed;
+    scheduleDays = monthDays;
+
+    const mKey = `${currentYear}_${currentMonth}`;
+    monthlySchedules[mKey] = scheduleDays;
+    monthlyClosedDates[mKey] = closedDates;
+    monthlyDutyColumns[mKey] = JSON.parse(JSON.stringify(dutyColumns));
+    showEtutColumn = monthDays.some(d => d && !d.isClosed && d.etut);
+    monthlyShowEtut[mKey] = showEtutColumn;
+
+    renderFullWorkspaceUI();
+    saveToLocalStorage();
+
+    const mName = window.dutyScheduler.monthNames[currentMonth] || '';
+    showToast(
+      'Excel Nöbet Çizelgesi Yüklendi',
+      `${currentYear} ${mName} (${bestCandidate.sheetName}) — ${assignedCount} nöbet görevi` +
+      (closedCount > 0 ? `, ${closedCount} kapalı gün` : '') +
+      (addedTeachers > 0 ? `, ${addedTeachers} yeni öğretmen kadroya eklendi.` : ' aktarıldı.'),
+      'success'
+    );
+  }
+
+  function handleScheduleOrBackupImportFile(file) {
+    if (!file) return;
+    if (!ensureNotExpiredOrAlert()) return;
+
+    const lower = (file.name || '').toLowerCase();
+    if (lower.endsWith('.json')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          if (parsed && parsed.format === 'pansiyon-nobet-eokul-v1') {
+            importEokulJsonSchedule(parsed);
+          } else if (parsed && (parsed.teachers || parsed.monthlySchedules || parsed.scheduleDays)) {
+            applyParsedAppData(parsed);
+            ensureYearSelectOption(currentYear);
+            renderFullWorkspaceUI();
+            saveToLocalStorage();
+            showToast('Tam Yedek Geri Yüklendi', 'Kadro, ayarlar ve tüm kayıtlı nöbet çizelgeleri başarıyla yüklendi.', 'success');
+          } else {
+            alert('Bu JSON dosyası tanınmadı. Lütfen programdan indirilen Tam Yedek (.json) veya e-Okul Aktarım (.json) dosyasını seçin.');
+          }
+        } catch (err) {
+          console.error('JSON yükleme hatası:', err);
+          alert('JSON dosyası okunamadı: ' + (err && err.message ? err.message : err));
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+      return;
+    }
+
+    // Excel (.xlsx / .xlsm / .xls)
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const data = new Uint8Array(ev.target.result);
+        const wb = XLSX.read(data, { type: 'array', cellDates: false });
+        importScheduleFromExcelWorkbook(wb);
+      } catch (err) {
+        console.error('Excel nöbet yükleme hatası:', err);
+        alert('Excel nöbet çizelgesi okunamadı: ' + (err && err.message ? err.message : err));
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  if (btnImportScheduleExcel && inputImportScheduleExcel) {
+    btnImportScheduleExcel.addEventListener('click', () => {
+      if (!ensureNotExpiredOrAlert()) return;
+      inputImportScheduleExcel.click();
+    });
+    inputImportScheduleExcel.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      handleScheduleOrBackupImportFile(file);
+    });
+  }
+
+  if (btnImportBackupJson && inputImportScheduleExcel) {
+    btnImportBackupJson.addEventListener('click', () => {
+      if (!ensureNotExpiredOrAlert()) return;
+      inputImportScheduleExcel.click();
+    });
+  }
+
+  if (btnExportBackupJson) {
+    btnExportBackupJson.addEventListener('click', () => {
+      try {
+        const data = buildAppDataPayload();
+        data.backupFormat = 'pansiyon-nobet-full-backup-v1';
+        data.exportedAt = new Date().toISOString();
+        const mName = window.dutyScheduler.monthNames[currentMonth] || 'AY';
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Pansiyon_Nobet_Tam_Yedek_${currentYear}_${mName}.json`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 400);
+        showToast('Tam Yedek İndirildi', 'Bu dosyayı başka bilgisayardaki EXE veya Netlify web sitesine yükleyebilirsiniz.', 'success');
+      } catch (err) {
+        console.error('Tam yedek indirme hatası:', err);
+        alert('Yedek dosyası oluşturulamadı: ' + (err && err.message ? err.message : err));
+      }
+    });
+  }
+
+  // ================= GÖMÜLÜ E-OKUL AKTARIM BOTU (MASAÜSTÜ + WEB) =================
+  const modalEokulBot = document.getElementById('modal-eokul-bot');
+  const btnEokulModalClose = document.getElementById('btn-eokul-modal-close');
+  const btnEokulModalCancel = document.getElementById('btn-eokul-modal-cancel');
+  const eokulBotMonthLabel = document.getElementById('eokul-bot-month-label');
+  const eokulBotCountPill = document.getElementById('eokul-bot-count-pill');
+  const eokulBotColsChips = document.getElementById('eokul-bot-cols-chips');
+  const eokulDesktopSection = document.getElementById('eokul-desktop-section');
+  const eokulWebSection = document.getElementById('eokul-web-section');
+  const btnEokulLaunchDesktopEokul = document.getElementById('btn-eokul-launch-desktop-eokul');
+  const btnEokulLaunchDesktopMebbis = document.getElementById('btn-eokul-launch-desktop-mebbis');
+  const btnEokulCopyBundle = document.getElementById('btn-eokul-copy-bundle');
+  const eokulCopyFeedback = document.getElementById('eokul-copy-feedback');
+  const eokulBookmarkletBar = document.getElementById('eokul-bookmarklet-bar');
+  const eokulBookmarkletLink = document.getElementById('eokul-bookmarklet-link');
+  const btnEokulDownloadJson = document.getElementById('btn-eokul-download-json');
+
+  let cachedEokulAssets = null;
+
+  function isDesktopEokulHost() {
+    return !!(
+      window.__PN_DESKTOP_EOKUL_HOST__ ||
+      (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function')
+    );
+  }
+
+  function buildEokulSchedulePayload() {
+    const activeCols = window.dutyScheduler.normalizeDutyColumns(dutyColumns);
+    const includeEtutDefault = !!showEtutColumn;
+    const columnsMeta = activeCols.map((col, idx) => ({
+      key: col.id,
+      title: col.title,
+      gender: col.gender,
+      type: 'duty',
+      defaultEokulSlot: idx + 1,
+      defaultNobetciBelletici: false
+    }));
+    if (includeEtutDefault) {
+      columnsMeta.push({
+        key: 'etut',
+        title: 'ETÜT NÖBETİ',
+        gender: 'A',
+        type: 'etut',
+        defaultEokulSlot: activeCols.length + 1,
+        defaultNobetciBelletici: false
+      });
+    }
+
+    let totalAssigned = 0;
+    const daysPayload = scheduleDays.map(rawDay => {
+      const day = window.dutyScheduler.migrateDayObject(rawDay);
+      const parts = String(day.dateKey || '').split('-');
+      const dateTr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : String(day.dateKey || '');
+      const slots = {};
+      activeCols.forEach(col => {
+        const val = day.isClosed ? '' : String(day[col.id] || '').trim();
+        slots[col.id] = val;
+        if (val) totalAssigned++;
+      });
+      if (includeEtutDefault) {
+        const etutVal = day.isClosed ? '' : String(day.etut || '').trim();
+        slots.etut = etutVal;
+        if (etutVal) totalAssigned++;
+      }
+
+      return {
+        dateKey: day.dateKey,
+        dateTr,
+        dayName: day.dayName || '',
+        isWeekend: !!day.isWeekend,
+        isClosed: !!day.isClosed,
+        slots
+      };
+    });
+
+    const mName = window.dutyScheduler.monthNames[currentMonth] || 'AY';
+    const payload = {
+      format: 'pansiyon-nobet-eokul-v1',
+      exportedAt: new Date().toISOString(),
+      year: currentYear,
+      month: currentMonth,
+      monthName: mName,
+      schoolName: settings.schoolName || '',
+      columns: columnsMeta,
+      days: daysPayload
+    };
+
+    return {
+      payload,
+      totalAssigned,
+      monthName: mName,
+      summary: `${currentYear} ${mName} (${totalAssigned} görev • ${columnsMeta.length} sütun)`
+    };
+  }
+
+  function syncPayloadToOpenDesktopEokulBot() {
+    if (!isDesktopEokulHost()) return;
+    try {
+      if (!window.chrome || !window.chrome.webview) return;
+      const built = buildEokulSchedulePayload();
+      window.chrome.webview.postMessage(JSON.stringify({
+        type: 'UPDATE_EOKUL_PAYLOAD',
+        summary: built.summary,
+        payload: built.payload
+      }));
+    } catch (_) {}
+  }
+
+  async function loadEmbeddedEokulBotAssets() {
+    if (cachedEokulAssets) return cachedEokulAssets;
+    const [jsRes, cssRes] = await Promise.all([
+      fetch('eokul/content.js?v=104'),
+      fetch('eokul/content.css?v=104')
+    ]);
+    if (!jsRes.ok || !cssRes.ok) {
+      throw new Error('Gömülü e-Okul bot dosyaları (eokul/content.js) yüklenemedi.');
+    }
+    const [jsText, cssText] = await Promise.all([jsRes.text(), cssRes.text()]);
+    cachedEokulAssets = { jsText, cssText };
+    return cachedEokulAssets;
+  }
+
+  function buildSelfContainedConsoleBotScript(assets, payload) {
+    const cssLiteral = JSON.stringify(assets.cssText || '');
+    const payloadLiteral = JSON.stringify(payload);
+    return [
+      '(function(){',
+      '  window.__PN_EOKUL_EMBEDDED_MODE__ = true;',
+      '  window.__PN_EOKUL_AUTO_OPEN__ = true;',
+      '  window.__PN_EOKUL_INLINE_CSS__ = ' + cssLiteral + ';',
+      '  window.__PN_EOKUL_PRELOADED_PAYLOAD__ = ' + payloadLiteral + ';',
+      '  if (window.__pnEokulAssistant && typeof window.__pnEokulAssistant.loadPreloadedPayload === "function") {',
+      '    window.__pnEokulAssistant.loadPreloadedPayload(window.__PN_EOKUL_PRELOADED_PAYLOAD__);',
+      '    window.__pnEokulAssistant.setPanelOpen(true);',
+      '    return;',
+      '  }',
+      assets.jsText,
+      '})();'
+    ].join('\n');
+  }
+
+  function openEokulBotModal() {
+    if (!modalEokulBot) return;
+    const built = buildEokulSchedulePayload();
+    const isDesktop = isDesktopEokulHost();
+
+    if (eokulBotMonthLabel) {
+      eokulBotMonthLabel.textContent = `📅 ${currentYear} ${built.monthName}`;
+    }
+    if (eokulBotCountPill) {
+      eokulBotCountPill.textContent = `${built.totalAssigned} görev hazır`;
+    }
+    if (eokulBotColsChips) {
+      eokulBotColsChips.innerHTML = built.payload.columns.map(c => {
+        const cls = c.type === 'etut' ? 'chip-etut' : (c.gender === 'K' ? 'chip-k' : 'chip-e');
+        const icon = c.type === 'etut' ? '📚' : (c.gender === 'K' ? '👩' : '👨');
+        return `<span class="eokul-col-chip ${cls}">${icon} ${escapeHtml(c.title)}</span>`;
+      }).join('');
+    }
+
+    if (eokulDesktopSection) {
+      eokulDesktopSection.style.display = isDesktop ? 'block' : 'none';
+    }
+    if (eokulWebSection) {
+      eokulWebSection.style.display = isDesktop ? 'none' : 'block';
+    }
+    const dlExtBtn = document.getElementById('btn-eokul-download-ext');
+    const extDetails = modalEokulBot.querySelector('.eokul-ext-details');
+    if (dlExtBtn) dlExtBtn.style.display = isDesktop ? 'none' : 'inline-flex';
+    if (extDetails) extDetails.style.display = isDesktop ? 'none' : 'block';
+    if (eokulCopyFeedback) {
+      eokulCopyFeedback.style.display = 'none';
+      eokulCopyFeedback.textContent = '';
+    }
+
+    // Web Yer İmi (Bookmarklet) bağlantısını dinamik olarak sitenin kendi adresine bağla
+    if (eokulBookmarkletLink && eokulBookmarkletBar) {
+      const origin = (window.location && window.location.origin && /^https?:/i.test(window.location.origin))
+        ? window.location.origin.replace(/\/+$/, '')
+        : '';
+      if (origin && !isDesktop) {
+        const basePath = window.location.pathname.replace(/\/[^/]*$/, '');
+        const loaderBase = `${origin}${basePath}/eokul`;
+        const bmCode = `javascript:(function(){if(window.__pnEokulAssistant){window.__pnEokulAssistant.togglePanel();return;}window.__PN_EOKUL_BASE_URL__=${JSON.stringify(loaderBase)};var s=document.createElement('script');s.src=${JSON.stringify(loaderBase + '/bot-loader.js?v=')}+Date.now();document.head.appendChild(s);})();`;
+        eokulBookmarkletLink.setAttribute('href', bmCode);
+        eokulBookmarkletBar.style.display = 'flex';
+      } else {
+        eokulBookmarkletBar.style.display = 'none';
+      }
+    }
+
+    modalEokulBot.classList.add('active');
+  }
+
+  function closeEokulBotModal() {
+    if (modalEokulBot) modalEokulBot.classList.remove('active');
+  }
+
+  async function launchDesktopEokulBot(startUrl) {
+    const rightRes = await consumeExportRightOrAlert();
+    if (!rightRes) return;
+    if (!window.chrome || !window.chrome.webview) {
+      alert('Dahili e-Okul tarayıcısı yalnızca PansiyonNobet.exe masaüstü uygulamasında çalışır.');
+      return;
+    }
+    const built = buildEokulSchedulePayload();
+    window.chrome.webview.postMessage(JSON.stringify({
+      type: 'OPEN_EOKUL_BOT',
+      startUrl: startUrl || 'https://e-okul.meb.gov.tr/',
+      summary: built.summary,
+      payload: built.payload
+    }));
+    closeEokulBotModal();
+    showToast(
+      'Dahili e-Okul Botu Açıldı 🚀',
+      `${built.summary} otomatik yüklendi. Giriş yapıp Belletici Nöbeti sayfasını açın.`,
+      'success'
+    );
+  }
+
+  async function copyTextToClipboardSafe(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {}
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
   if (btnExportEokul) {
-    btnExportEokul.addEventListener('click', async () => {
+    btnExportEokul.addEventListener('click', () => {
+      closeNavMenu();
+      if (!ensureExportRightCheck()) return;
+      openEokulBotModal();
+    });
+  }
+
+  if (btnEokulModalClose) btnEokulModalClose.addEventListener('click', closeEokulBotModal);
+  if (btnEokulModalCancel) btnEokulModalCancel.addEventListener('click', closeEokulBotModal);
+
+  if (btnEokulLaunchDesktopEokul) {
+    btnEokulLaunchDesktopEokul.addEventListener('click', () => launchDesktopEokulBot('https://e-okul.meb.gov.tr/'));
+  }
+  if (btnEokulLaunchDesktopMebbis) {
+    btnEokulLaunchDesktopMebbis.addEventListener('click', () => launchDesktopEokulBot('https://mebbis.meb.gov.tr/'));
+  }
+
+  if (btnEokulCopyBundle) {
+    btnEokulCopyBundle.addEventListener('click', async () => {
       const rightRes = await consumeExportRightOrAlert();
       if (!rightRes) return;
-
+      const origText = btnEokulCopyBundle.textContent;
+      btnEokulCopyBundle.disabled = true;
+      btnEokulCopyBundle.textContent = '⏳ Bot Kodu Hazırlanıyor...';
       try {
-        const activeCols = window.dutyScheduler.normalizeDutyColumns(dutyColumns);
-        const includeEtutDefault = !(chkViewEtut && !chkViewEtut.checked);
-        const columnsMeta = activeCols.map((col, idx) => ({
-          key: col.id,
-          title: col.title,
-          gender: col.gender,
-          type: 'duty',
-          defaultEokulSlot: idx + 1,
-          defaultNobetciBelletici: true
-        }));
-        columnsMeta.push({
-          key: 'etut',
-          title: 'ETÜT NÖBETİ',
-          gender: 'M',
-          type: 'etut',
-          defaultEokulSlot: includeEtutDefault ? (activeCols.length + 1) : 0,
-          defaultNobetciBelletici: false
-        });
+        const assets = await loadEmbeddedEokulBotAssets();
+        const built = buildEokulSchedulePayload();
+        const scriptStr = buildSelfContainedConsoleBotScript(assets, built.payload);
+        const copied = await copyTextToClipboardSafe(scriptStr);
+        if (!copied) {
+          throw new Error('Panoya kopyalama izni alınamadı.');
+        }
+        if (eokulCopyFeedback) {
+          eokulCopyFeedback.textContent = `✅ ${built.summary} gömülü bot kodu kopyalandı! Şimdi e-Okul Belletici Nöbeti sekmesinde F12 → Console → Ctrl+V → Enter yapın.`;
+          eokulCopyFeedback.style.display = 'block';
+        }
+        showToast('Gömülü e-Okul Bot Kodu Kopyalandı 📋', `${built.summary} panoya alındı.`, 'success');
+      } catch (err) {
+        console.error('Gömülü bot kopyalama hatası:', err);
+        alert('Bot kodu hazırlanamadı: ' + (err && err.message ? err.message : err));
+      } finally {
+        btnEokulCopyBundle.disabled = false;
+        btnEokulCopyBundle.textContent = origText;
+      }
+    });
+  }
 
-        let totalAssigned = 0;
-        const daysPayload = scheduleDays.map(rawDay => {
-          const day = window.dutyScheduler.migrateDayObject(rawDay);
-          const parts = String(day.dateKey || '').split('-');
-          const dateTr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : String(day.dateKey || '');
-          const slots = {};
-          activeCols.forEach(col => {
-            const val = day.isClosed ? '' : String(day[col.id] || '').trim();
-            slots[col.id] = val;
-            if (val) totalAssigned++;
-          });
-          const etutVal = day.isClosed ? '' : String(day.etut || '').trim();
-          slots.etut = etutVal;
-          if (etutVal) totalAssigned++;
-
-          return {
-            dateKey: day.dateKey,
-            dateTr,
-            dayName: day.dayName || '',
-            isWeekend: !!day.isWeekend,
-            isClosed: !!day.isClosed,
-            slots
-          };
-        });
-
-        const mName = window.dutyScheduler.monthNames[currentMonth] || 'AY';
-        const payload = {
-          format: 'pansiyon-nobet-eokul-v1',
-          exportedAt: new Date().toISOString(),
-          year: currentYear,
-          month: currentMonth,
-          monthName: mName,
-          schoolName: settings.schoolName || '',
-          columns: columnsMeta,
-          days: daysPayload
-        };
-
-        const jsonStr = JSON.stringify(payload, null, 2);
+  if (btnEokulDownloadJson) {
+    btnEokulDownloadJson.addEventListener('click', async () => {
+      const rightRes = await consumeExportRightOrAlert();
+      if (!rightRes) return;
+      try {
+        const built = buildEokulSchedulePayload();
+        const jsonStr = JSON.stringify(built.payload, null, 2);
         const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${currentYear}_${mName}_eOkul_Nobet_Aktarim.json`;
+        a.download = `${currentYear}_${built.monthName}_eOkul_Nobet_Aktarim.json`;
         document.body.appendChild(a);
         a.click();
         setTimeout(() => {
@@ -2518,7 +3445,7 @@
 
         showToast(
           'e-Okul Aktarım Dosyası Hazır',
-          `${currentYear} ${mName} (${totalAssigned} görev) indirildi. e-Okul Belletici Nöbet ekranını açıp tarayıcı eklentisinden bu dosyayı seçebilirsiniz.`,
+          `${built.summary} indirildi. Chrome/Edge eklentisinden bu dosyayı seçebilirsiniz.`,
           'success'
         );
       } catch (err) {
@@ -2530,6 +3457,7 @@
 
   // Excel Olarak İndir (.xlsx) - Dinamik Kız (0..3) + Erkek (0..3) = Toplam 1..6 Sütun Destekli Şablon Formatında
   btnExportExcel.addEventListener('click', async () => {
+    closeNavMenu();
     const rightRes = await consumeExportRightOrAlert();
     if (!rightRes) return;
 
@@ -2538,13 +3466,15 @@
       const ws = {};
 
       const activeCols = window.dutyScheduler.normalizeDutyColumns(dutyColumns);
-      const dutyCount = activeCols.length; // 1, 2 veya 3
+      const dutyCount = activeCols.length; // 1..6
+      const includeEtutCol = !!showEtutColumn;
       const colLet = (idx) => XLSX.utils.encode_col(idx);
 
       const firstDutyIdx = 2; // C
       const lastDutyIdx = firstDutyIdx + dutyCount - 1;
-      const etutColIdx = lastDutyIdx + 1;
-      const spacerColIdx = etutColIdx + 1;
+      const etutColIdx = includeEtutCol ? (lastDutyIdx + 1) : -1;
+      const lastScheduleColIdx = includeEtutCol ? etutColIdx : lastDutyIdx;
+      const spacerColIdx = lastScheduleColIdx + 1;
       const fStartIdx = spacerColIdx + 1; // Kadın özet başlangıcı (4 sütun)
       const mStartIdx = fStartIdx + 4;    // Erkek özet başlangıcı (7 sütun)
       const lastColIdx = mStartIdx + 6;
@@ -2558,8 +3488,10 @@
         { wch: 13.33 }  // B: GÜN
       ];
       activeCols.forEach(() => colsSpec.push({ wch: 22.50 }));
+      if (includeEtutCol) {
+        colsSpec.push({ wch: 21.11 }); // ETÜT
+      }
       colsSpec.push(
-        { wch: 21.11 }, // ETÜT
         { wch: 3.00 },  // Ayırıcı Boşluk
         { wch: 19.78 }, // Kadın Öğretmen
         { wch: 10.00 }, // TOPLAM
@@ -2640,7 +3572,9 @@
       activeCols.forEach((col, i) => {
         ws[`${colLet(firstDutyIdx + i)}1`] = { t: 's', v: col.title.toUpperCase(), s: headerStyle };
       });
-      ws[`${colLet(etutColIdx)}1`] = { t: 's', v: 'ETÜT', s: headerStyle };
+      if (includeEtutCol) {
+        ws[`${colLet(etutColIdx)}1`] = { t: 's', v: 'ETÜT', s: headerStyle };
+      }
 
       // 2. Çizelge Günleri (Satır 4'ten başlar)
       const startRow = 4;
@@ -2660,7 +3594,7 @@
         ws[`A${r}`] = { t: 's', v: formattedDate, s: scheduleCenterStyle };
         ws[`B${r}`] = { t: 's', v: (d.dayName || '').toUpperCase(), s: scheduleCenterStyle };
 
-        // Dinamik Belletici Sütunları + Etüt
+        // Dinamik Belletici Sütunları + (İsteğe Bağlı) Etüt
         const dutyStyle = shouldHighlight ? scheduleHighlightLeftStyle : scheduleLeftStyle;
 
         if (isClosed) {
@@ -2668,12 +3602,16 @@
           activeCols.forEach((col, i) => {
             ws[`${colLet(firstDutyIdx + i)}${r}`] = { t: 's', v: i === 0 ? closedText : '', s: dutyStyle };
           });
-          ws[`${colLet(etutColIdx)}${r}`] = { t: 's', v: '', s: dutyStyle };
+          if (includeEtutCol) {
+            ws[`${colLet(etutColIdx)}${r}`] = { t: 's', v: '', s: dutyStyle };
+          }
         } else {
           activeCols.forEach((col, i) => {
             ws[`${colLet(firstDutyIdx + i)}${r}`] = { t: 's', v: d[col.id] || '', s: dutyStyle };
           });
-          ws[`${colLet(etutColIdx)}${r}`] = { t: 's', v: d.etut || '', s: dutyStyle };
+          if (includeEtutCol) {
+            ws[`${colLet(etutColIdx)}${r}`] = { t: 's', v: d.etut || '', s: dutyStyle };
+          }
         }
       });
 
@@ -2692,7 +3630,7 @@
       const mScoreCol = colLet(mStartIdx + 6);
 
       const dutyRangeRef = `${colLet(firstDutyIdx)}$${startRow}:${colLet(lastDutyIdx)}$${endScheduleRow}`;
-      const etutRangeRef = `${colLet(etutColIdx)}$${startRow}:${colLet(etutColIdx)}$${endScheduleRow}`;
+      const etutRangeRef = includeEtutCol ? `${colLet(etutColIdx)}$${startRow}:${colLet(etutColIdx)}$${endScheduleRow}` : '';
 
       ws[`${fNameCol}8`] = { t: 's', v: 'ÖĞRETMEN', s: summaryHeaderStyle };
       ws[`${fTotalCol}8`] = { t: 's', v: 'TOPLAM', s: summaryHeaderStyle };
@@ -2725,7 +3663,7 @@
               if (d.isWeekend) weekendCount++;
             }
           });
-          if (d.etut === t.name) totalEtut++;
+          if (includeEtutCol && d.etut === t.name) totalEtut++;
         });
 
         ws[`${fNameCol}${r}`] = { t: 's', v: t.name, s: summaryDataLeftStyle };
@@ -2735,12 +3673,9 @@
           f: `COUNTIF(${dutyRangeRef},"${t.name}")`,
           s: summaryDataCenterStyle
         };
-        ws[`${fEtutCol}${r}`] = {
-          t: 'n',
-          v: totalEtut,
-          f: `COUNTIF(${etutRangeRef},"${t.name}")`,
-          s: summaryDataCenterStyle
-        };
+        ws[`${fEtutCol}${r}`] = includeEtutCol
+          ? { t: 'n', v: totalEtut, f: `COUNTIF(${etutRangeRef},"${t.name}")`, s: summaryDataCenterStyle }
+          : { t: 'n', v: 0, s: summaryDataCenterStyle };
         ws[`${fWkndCol}${r}`] = {
           t: 'n',
           v: weekendCount,
@@ -2763,7 +3698,7 @@
               if (d.isWeekend) weekendCount++;
             }
           });
-          if (d.etut === t.name) totalEtut++;
+          if (includeEtutCol && d.etut === t.name) totalEtut++;
         });
 
         const etutPlusTotal = totalHostel + (totalEtut / 2);
@@ -2782,12 +3717,9 @@
           v: weekendCount,
           s: summaryDataCenterStyle
         };
-        ws[`${mEtutCol}${r}`] = {
-          t: 'n',
-          v: totalEtut,
-          f: `COUNTIF(${etutRangeRef},"${t.name}")`,
-          s: summaryDataCenterStyle
-        };
+        ws[`${mEtutCol}${r}`] = includeEtutCol
+          ? { t: 'n', v: totalEtut, f: `COUNTIF(${etutRangeRef},"${t.name}")`, s: summaryDataCenterStyle }
+          : { t: 'n', v: 0, s: summaryDataCenterStyle };
         ws[`${mEtutPlusCol}${r}`] = {
           t: 'n',
           v: etutPlusTotal,
@@ -2818,9 +3750,9 @@
       const sigRow1 = Math.max(39, maxContentRow + 3);
       const sigRow2 = sigRow1 + 1;
 
-      const leftSigEnd = Math.min(2, etutColIdx - 1);
+      const leftSigEnd = Math.min(2, Math.max(1, lastScheduleColIdx - 1));
       const rightSigStart = leftSigEnd + 1;
-      const rightSigEnd = Math.max(rightSigStart, etutColIdx);
+      const rightSigEnd = Math.max(rightSigStart, lastScheduleColIdx);
 
       merges.push({ s: { c: 0, r: sigRow1 - 1 }, e: { c: leftSigEnd, r: sigRow1 - 1 } });
       merges.push({ s: { c: rightSigStart, r: sigRow1 - 1 }, e: { c: rightSigEnd, r: sigRow1 - 1 } });
@@ -2862,8 +3794,9 @@
   });
 
   btnPrint.addEventListener('click', () => {
+    closeNavMenu();
     if (!ensureExportRightCheck()) return;
-    modalPdfExport.classList.add('active');
+    openPdfExportModal();
   });
 
   // ================= DİĞER EVENT HANDLERLAR =================
@@ -2873,7 +3806,7 @@
     if (btnLockAll) {
       btnLockAll.addEventListener('click', () => {
         if (!ensureNotExpiredOrAlert()) return;
-        const activeRoles = [...getActiveColumnIds(), 'etut'];
+        const activeRoles = showEtutColumn ? [...getActiveColumnIds(), 'etut'] : [...getActiveColumnIds()];
         scheduleDays.forEach(day => {
           if (!day.locked) day.locked = {};
           activeRoles.forEach(role => {
@@ -2905,8 +3838,8 @@
     }
 
     // Toolbar Görünüm Checkbox'ları
-    if (chkViewEtut) {
-      chkViewEtut.addEventListener('change', syncViewToggles);
+    if (chkViewSigCol) {
+      chkViewSigCol.addEventListener('change', syncViewToggles);
     }
     if (chkViewStats) {
       chkViewStats.addEventListener('change', syncViewToggles);
@@ -3249,8 +4182,8 @@
       const emptyTr = document.createElement('tr');
       const totalCols = 4 + ds.days.length;
       const msg = isOwn
-        ? 'Kendi okulunuza ait öğretmen bulunamadı (veya bu ay nöbeti yok). "Öğretmen Kadrosu" sekmesinden öğretmen ekleyebilirsiniz.'
-        : 'Başka okuldan tanımlı öğretmen bulunamadı. "Öğretmen Kadrosu" sekmesinden "Başka Okul" seçeneğiyle öğretmen ekleyebilirsiniz.';
+        ? 'Kendi okulunuza ait öğretmen bulunamadı (veya bu ay nöbeti yok). "✨ Yeni Ay Sihirbazı › 2. Nöbetçiler" adımından öğretmen ekleyebilirsiniz.'
+        : 'Başka okuldan tanımlı öğretmen bulunamadı. "✨ Yeni Ay Sihirbazı › 2. Nöbetçiler" adımından "Başka Okul" seçeneğiyle öğretmen ekleyebilirsiniz.';
       emptyTr.innerHTML = `<td colspan="${totalCols}" style="padding: 18px; color: #64748b; font-style: italic;">${msg}</td>`;
       tbody.appendChild(emptyTr);
     } else {
@@ -3644,13 +4577,53 @@
     if (btnPuantajOtherPrint) btnPuantajOtherPrint.addEventListener('click', () => printPuantaj('other'));
   }
 
+  function closeNavMenu() {
+    if (navMenuWrap) navMenuWrap.classList.remove('open');
+    if (btnNavMenuToggle) btnNavMenuToggle.setAttribute('aria-expanded', 'false');
+  }
+
+  if (btnNavMenuToggle && navMenuWrap) {
+    btnNavMenuToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !navMenuWrap.classList.contains('open');
+      navMenuWrap.classList.toggle('open', willOpen);
+      btnNavMenuToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+    document.addEventListener('click', (e) => {
+      if (navMenuWrap.classList.contains('open') && !navMenuWrap.contains(e.target)) {
+        closeNavMenu();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeNavMenu();
+    });
+  }
+
   function switchTab(targetId) {
     if (targetId === 'tab-users' && (!window.authManager || !window.authManager.isAdmin())) {
       showToast('Yetkisiz Erişim', 'Kullanıcı yönetimi yalnızca ana yönetici (nebi) tarafından kullanılabilir.', 'error');
       return;
     }
+    closeNavMenu();
     navTabs.forEach(t => t.classList.toggle('active', t.dataset.tab === targetId));
     tabPanes.forEach(p => p.classList.toggle('active', p.id === targetId));
+
+    // Menü içindeki bir sekme seçildiyse Menü butonunu aktif vurgula ve aktif sayfa rozetini göster
+    const activeMenuItem = navMenuDropdown
+      ? navMenuDropdown.querySelector(`.nav-menu-item[data-tab="${targetId}"]`)
+      : null;
+    if (btnNavMenuToggle) {
+      btnNavMenuToggle.classList.toggle('active', !!activeMenuItem);
+    }
+    if (navActiveMenuBadge) {
+      if (activeMenuItem) {
+        navActiveMenuBadge.textContent = '› ' + (activeMenuItem.dataset.menuLabel || activeMenuItem.textContent.trim());
+        navActiveMenuBadge.style.display = 'inline-flex';
+      } else {
+        navActiveMenuBadge.style.display = 'none';
+      }
+    }
+
     if (targetId === 'tab-puantaj-own' || targetId === 'tab-puantaj-other') {
       renderPuantajTables();
     } else if (targetId === 'tab-users') {
@@ -3667,10 +4640,115 @@
   const loginForm = document.getElementById('login-form');
   const loginUsernameInput = document.getElementById('login-username');
   const loginPasswordInput = document.getElementById('login-password');
+  const loginRememberCheckbox = document.getElementById('login-remember');
   const btnToggleLoginPass = document.getElementById('btn-toggle-login-pass');
   const btnLoginSubmit = document.getElementById('btn-login-submit');
   const loginErrorBox = document.getElementById('login-error-box');
   const loginCloudStatusEl = document.getElementById('login-cloud-status');
+
+  // Üyelik (Register) DOM
+  const authCardSubtitle = document.getElementById('auth-card-subtitle');
+  const btnAuthTabLogin = document.getElementById('btn-auth-tab-login');
+  const btnAuthTabRegister = document.getElementById('btn-auth-tab-register');
+  const btnSwitchToRegister = document.getElementById('btn-switch-to-register');
+  const btnSwitchToLogin = document.getElementById('btn-switch-to-login');
+  const registerForm = document.getElementById('register-form');
+  const regFullnameInput = document.getElementById('reg-fullname');
+  const regSchoolInput = document.getElementById('reg-school');
+  const regEmailInput = document.getElementById('reg-email');
+  const regPasswordInput = document.getElementById('reg-password');
+  const regPasswordConfirmInput = document.getElementById('reg-password-confirm');
+  const regRememberCheckbox = document.getElementById('reg-remember');
+  const btnToggleRegPass = document.getElementById('btn-toggle-reg-pass');
+  const btnRegisterSubmit = document.getElementById('btn-register-submit');
+  const registerErrorBox = document.getElementById('register-error-box');
+
+  function switchAuthMode(mode) {
+    const isReg = mode === 'register';
+    if (btnAuthTabLogin) {
+      btnAuthTabLogin.classList.toggle('active', !isReg);
+      btnAuthTabLogin.setAttribute('aria-selected', String(!isReg));
+    }
+    if (btnAuthTabRegister) {
+      btnAuthTabRegister.classList.toggle('active', isReg);
+      btnAuthTabRegister.setAttribute('aria-selected', String(isReg));
+    }
+    if (loginForm) loginForm.style.display = isReg ? 'none' : 'block';
+    if (registerForm) registerForm.style.display = isReg ? 'block' : 'none';
+    if (loginErrorBox) loginErrorBox.style.display = 'none';
+    if (registerErrorBox) registerErrorBox.style.display = 'none';
+    if (authCardSubtitle) {
+      authCardSubtitle.textContent = isReg
+        ? 'Yeni üyelik oluşturmak için adınız, okulunuz, e-posta ve şifrenizi girin'
+        : 'Devam etmek için kullanıcı adınız / e-postanız ve şifrenizle giriş yapın';
+    }
+    if (isReg && regFullnameInput) {
+      setTimeout(() => regFullnameInput.focus(), 40);
+    } else if (!isReg) {
+      applyRememberedLoginToForm();
+    }
+  }
+
+  const REMEMBER_LOGIN_KEY = 'pansiyon_nobet_remember_login_v1';
+
+  function saveRememberedLogin(username, password, remember) {
+    try {
+      if (!remember) {
+        localStorage.removeItem(REMEMBER_LOGIN_KEY);
+        return;
+      }
+      const payload = JSON.stringify({
+        remember: true,
+        u: String(username || '').trim(),
+        p: String(password || '')
+      });
+      const encoded = btoa(unescape(encodeURIComponent(payload)));
+      localStorage.setItem(REMEMBER_LOGIN_KEY, encoded);
+    } catch (e) {
+      console.warn('Beni Hatırla bilgisi kaydedilemedi:', e);
+    }
+  }
+
+  function loadRememberedLogin() {
+    try {
+      const raw = localStorage.getItem(REMEMBER_LOGIN_KEY);
+      if (!raw) return null;
+      let parsed = null;
+      try {
+        parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      } catch {
+        parsed = JSON.parse(raw);
+      }
+      if (parsed && parsed.remember && typeof parsed.u === 'string') {
+        return {
+          remember: true,
+          username: parsed.u,
+          password: typeof parsed.p === 'string' ? parsed.p : ''
+        };
+      }
+    } catch (e) {
+      console.warn('Beni Hatırla bilgisi okunamadı:', e);
+    }
+    return null;
+  }
+
+  function applyRememberedLoginToForm() {
+    const saved = loadRememberedLogin();
+    if (saved && saved.username) {
+      if (loginUsernameInput) loginUsernameInput.value = saved.username;
+      if (loginPasswordInput) loginPasswordInput.value = saved.password || '';
+      if (loginRememberCheckbox) loginRememberCheckbox.checked = true;
+      if (btnLoginSubmit) {
+        setTimeout(() => btnLoginSubmit.focus(), 50);
+      }
+    } else {
+      if (loginPasswordInput) loginPasswordInput.value = '';
+      if (loginRememberCheckbox) loginRememberCheckbox.checked = false;
+      if (loginUsernameInput) {
+        setTimeout(() => loginUsernameInput.focus(), 50);
+      }
+    }
+  }
 
   const cloudModeBadge = document.getElementById('cloud-mode-badge');
   const btnSyncCloud = document.getElementById('btn-sync-cloud');
@@ -3701,6 +4779,8 @@
 
   const usersSummaryBar = document.getElementById('users-summary-bar');
   const usersTableTbody = document.getElementById('users-table-tbody');
+  const usersSearchInput = document.getElementById('users-search-input');
+  const btnRefreshUsers = document.getElementById('btn-refresh-users');
   const btnAddUser = document.getElementById('btn-add-user');
 
   const modalUserEdit = document.getElementById('modal-user-edit');
@@ -3709,6 +4789,8 @@
   const userInputId = document.getElementById('user-input-id');
   const userInputUsername = document.getElementById('user-input-username');
   const userInputDisplayName = document.getElementById('user-input-displayname');
+  const userInputSchool = document.getElementById('user-input-school');
+  const userInputEmail = document.getElementById('user-input-email');
   const userInputPassword = document.getElementById('user-input-password');
   const btnToggleUserPass = document.getElementById('btn-toggle-user-pass');
   const userPasswordLabel = document.getElementById('user-password-label');
@@ -3848,10 +4930,7 @@
         appRootEl.classList.remove('app-readonly-expired');
       }
       if (expiredLockBanner) expiredLockBanner.style.display = 'none';
-      if (loginPasswordInput) loginPasswordInput.value = '';
-      if (loginUsernameInput) {
-        setTimeout(() => loginUsernameInput.focus(), 50);
-      }
+      applyRememberedLoginToForm();
       return;
     }
 
@@ -3916,8 +4995,11 @@
     }
 
     // Kullanıcı Yönetimi sekmesi sadece ana yönetici (nebi) için görünür
+    if (navMenuAdminGroup) {
+      navMenuAdminGroup.style.display = isAdmin ? 'block' : 'none';
+    }
     if (navTabUsers) {
-      navTabUsers.style.display = isAdmin ? 'inline-flex' : 'none';
+      navTabUsers.style.display = isAdmin ? 'flex' : 'none';
     }
     const usersTabPane = document.getElementById('tab-users');
     if (!isAdmin && usersTabPane && usersTabPane.classList.contains('active')) {
@@ -3925,7 +5007,7 @@
     }
 
     // Yetkisiz veya süresi dolmuş butonlarda görsel belirtme
-    const schedButtons = [btnOpenWizard, btnQuickDistribute, btnColumnsModalApplyRedistribute];
+    const schedButtons = [btnOpenWizard, btnQuickDistribute];
     schedButtons.forEach(btn => {
       if (!btn) return;
       btn.classList.toggle('btn-no-right', isExpired || !schedStatus.allowed);
@@ -3948,22 +5030,44 @@
 
   function renderUsersManagementTab() {
     if (!window.authManager || !window.authManager.isAdmin() || !usersTableTbody) return;
-    const users = window.authManager.getUsers();
+    const allUsers = window.authManager.getUsers();
 
     if (usersSummaryBar) {
-      const total = users.length;
-      const activeCount = users.filter(u => u.active).length;
-      const expiredCount = users.filter(u => u.role !== 'admin' && window.authManager.isExpired(u)).length;
+      const total = allUsers.length;
+      const webMembers = allUsers.filter(u => u.registeredSelf).length;
+      const activeCount = allUsers.filter(u => u.active).length;
+      const expiredCount = allUsers.filter(u => u.role !== 'admin' && window.authManager.isExpired(u)).length;
+      const totalLogins = allUsers.reduce((acc, u) => acc + (parseInt(u.loginCount, 10) || 0), 0);
+      const totalSchedules = allUsers.reduce((acc, u) => acc + (parseInt(u.scheduleWriteCount, 10) || 0), 0);
       usersSummaryBar.innerHTML = `
-        <div class="user-summary-chip">👥 Toplam Kullanıcı: <strong>${total}</strong></div>
-        <div class="user-summary-chip">✅ Aktif Hesap: <strong>${activeCount}</strong></div>
+        <div class="user-summary-chip">👥 Toplam Üye: <strong>${total}</strong></div>
+        <div class="user-summary-chip">🌐 Web Üyesi: <strong>${webMembers}</strong></div>
+        <div class="user-summary-chip">🔑 Toplam Giriş: <strong>${totalLogins}</strong></div>
+        <div class="user-summary-chip">📝 Nöbet Yazma: <strong>${totalSchedules}</strong></div>
+        <div class="user-summary-chip">✅ Aktif: <strong>${activeCount}</strong></div>
         <div class="user-summary-chip">⛔ Süresi Dolan: <strong>${expiredCount}</strong></div>
-        <div class="user-summary-chip">👑 Ana Yönetici: <strong>nebi (Sınırsız &amp; Süresiz)</strong></div>
       `;
     }
 
+    const q = (usersSearchInput ? usersSearchInput.value : '').trim().toLocaleLowerCase('tr');
+    const filteredUsers = q
+      ? allUsers.filter(u => {
+          const hay = [u.displayName, u.username, u.email, u.schoolName].join(' ').toLocaleLowerCase('tr');
+          return hay.includes(q);
+        })
+      : allUsers;
+
     usersTableTbody.innerHTML = '';
-    users.forEach(u => {
+    if (filteredUsers.length === 0) {
+      usersTableTbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Aramanızla eşleşen üye/kullanıcı bulunamadı.</td></tr>';
+      return;
+    }
+
+    const fmtDate = (iso) => (iso && window.authManager && window.authManager.formatDateTimeTR)
+      ? window.authManager.formatDateTimeTR(iso)
+      : '';
+
+    filteredUsers.forEach(u => {
       const isMainAdmin = u.role === 'admin' || u.username.toLowerCase() === 'nebi';
       const schedStatus = window.authManager.getRightStatus('schedule', u);
       const exportStatus = window.authManager.getRightStatus('export', u);
@@ -3972,14 +5076,20 @@
       const tr = document.createElement('tr');
       if (!u.active || expStatus.expired) tr.classList.add('user-row-inactive');
 
+      const loginCount = parseInt(u.loginCount, 10) || 0;
+      const scheduleWriteCount = parseInt(u.scheduleWriteCount, 10) || 0;
+      const lastLoginTxt = fmtDate(u.lastLoginAt);
+      const lastSchedTxt = fmtDate(u.lastScheduleAt);
+      const createdTxt = fmtDate(u.createdAt);
+
       const schedExtra = (!isMainAdmin && schedStatus.mode === 'limited')
-        ? `<div style="font-size:0.72rem; color:#64748b; margin-top:3px;">Kullanılan: ${schedStatus.used} / Toplam: ${schedStatus.limit}</div>`
+        ? `<span style="font-size:0.7rem; color:#64748b;">(${schedStatus.used}/${schedStatus.limit})</span>`
         : '';
       const exportExtra = (!isMainAdmin && exportStatus.mode === 'limited')
-        ? `<div style="font-size:0.72rem; color:#64748b; margin-top:3px;">Kullanılan: ${exportStatus.used} / Toplam: ${exportStatus.limit}</div>`
+        ? `<span style="font-size:0.7rem; color:#64748b;">(${exportStatus.used}/${exportStatus.limit})</span>`
         : '';
       const expiryExtra = (!isMainAdmin && expStatus.mode === 'limited' && expStatus.formattedDate)
-        ? `<div style="font-size:0.72rem; color:#64748b; margin-top:3px;">Bitiş: ${escapeHtml(expStatus.formattedDate)}</div>`
+        ? `<div style="font-size:0.71rem; color:#64748b; margin-top:3px;">Bitiş: ${escapeHtml(expStatus.formattedDate)}</div>`
         : '';
 
       const actionsHtml = isMainAdmin
@@ -3987,37 +5097,60 @@
              <button type="button" class="btn btn-secondary btn-sm btn-edit-user">✏️ Düzenle</button>
            </div>`
         : `<div class="user-actions-group">
-             <button type="button" class="btn btn-secondary btn-sm btn-edit-user">✏️ Yetki / Süre</button>
-             <button type="button" class="btn btn-accent btn-sm btn-reset-usage" title="Kullanılmış hak sayaçlarını sıfırla">🔄 Yenile</button>
-             <button type="button" class="btn btn-outline-danger btn-sm btn-delete-user" title="Kullanıcıyı sil">🗑️</button>
+             <button type="button" class="btn btn-secondary btn-sm btn-edit-user">✏️ Düzenle</button>
+             <button type="button" class="btn btn-accent btn-sm btn-reset-usage" title="Kullanılmış hak sayaçlarını sıfırla (toplam giriş/nöbet istatistiği korunur)">🔄</button>
+             <button type="button" class="btn btn-outline-danger btn-sm btn-delete-user" title="Üyeyi kalıcı olarak sil">🗑️</button>
            </div>`;
+
+      const mailLine = u.email
+        ? `<div class="user-cell-email">✉️ ${escapeHtml(u.email)}</div>`
+        : '';
+      const unameLine = (!u.email || u.username.toLowerCase() !== u.email.toLowerCase())
+        ? `<div class="user-cell-username">@${escapeHtml(u.username)}</div>`
+        : '';
+      const webTag = u.registeredSelf
+        ? '<span class="user-web-badge">🌐 Web Üyesi</span>'
+        : '';
 
       tr.innerHTML = `
         <td>
-          <div class="user-cell-name">${escapeHtml(u.displayName || u.username)}</div>
-          <div class="user-cell-username">@${escapeHtml(u.username)}</div>
+          <div class="user-cell-name">${escapeHtml(u.displayName || u.username)}${webTag}</div>
+          ${mailLine}
+          ${unameLine}
+          ${createdTxt ? `<div class="user-cell-meta">Kayıt: ${escapeHtml(createdTxt)}</div>` : ''}
+        </td>
+        <td>
+          <div class="user-school-cell">${u.schoolName ? '🏫 ' + escapeHtml(u.schoolName) : '<span style="color:#94a3b8; font-weight:400;">—</span>'}</div>
+        </td>
+        <td>
+          <div class="user-stats-stack">
+            <span class="user-stat-pill stat-login" title="${lastLoginTxt ? 'Son giriş: ' + escapeHtml(lastLoginTxt) : 'Henüz giriş yapmadı'}">
+              🔑 Giriş: <strong>${loginCount}</strong> kez
+            </span>
+            ${lastLoginTxt ? `<div class="user-cell-meta" style="margin-top:-2px;">Son giriş: ${escapeHtml(lastLoginTxt)}</div>` : ''}
+            <span class="user-stat-pill stat-schedule" title="${lastSchedTxt ? 'Son nöbet yazma: ' + escapeHtml(lastSchedTxt) : 'Henüz nöbet yazmadı'}">
+              📝 Nöbet Yazma: <strong>${scheduleWriteCount}</strong> kez
+            </span>
+            ${lastSchedTxt ? `<div class="user-cell-meta" style="margin-top:-2px;">Son nöbet: ${escapeHtml(lastSchedTxt)}</div>` : ''}
+          </div>
         </td>
         <td>
           ${isMainAdmin
             ? '<span class="session-role-badge">👑 Ana Yönetici</span>'
-            : '<span class="session-role-badge role-user">👤 Kullanıcı</span>'}
-          <div style="margin-top:4px;">
+            : '<span class="session-role-badge role-user">👤 Üye</span>'}
+          <div style="margin:4px 0;">
             ${u.active
-              ? '<span style="color:#16a34a; font-size:0.76rem; font-weight:700;">● Aktif</span>'
-              : '<span style="color:#dc2626; font-size:0.76rem; font-weight:700;">● Pasif</span>'}
+              ? '<span style="color:#16a34a; font-size:0.75rem; font-weight:700;">● Aktif</span>'
+              : '<span style="color:#dc2626; font-size:0.75rem; font-weight:700;">● Pasif</span>'}
           </div>
-        </td>
-        <td>
-          ${renderRightPillHtml('Nöbet', schedStatus)}
-          ${schedExtra}
-        </td>
-        <td>
-          ${renderRightPillHtml('Çıktı', exportStatus)}
-          ${exportExtra}
-        </td>
-        <td>
           ${renderExpiryPillHtml(expStatus)}
           ${expiryExtra}
+        </td>
+        <td>
+          <div class="user-rights-stack">
+            <div>${renderRightPillHtml('Nöbet', schedStatus)} ${schedExtra}</div>
+            <div>${renderRightPillHtml('Çıktı', exportStatus)} ${exportExtra}</div>
+          </div>
         </td>
         <td>${actionsHtml}</td>
       `;
@@ -4106,6 +5239,8 @@
     userInputUsername.value = isEdit ? userToEdit.username : '';
     userInputUsername.readOnly = isMainAdmin;
     userInputDisplayName.value = isEdit ? (userToEdit.displayName || '') : '';
+    if (userInputSchool) userInputSchool.value = isEdit ? (userToEdit.schoolName || '') : '';
+    if (userInputEmail) userInputEmail.value = isEdit ? (userToEdit.email || '') : '';
     userInputPassword.value = '';
     userInputPassword.type = 'password';
     userInputPassword.required = !isEdit;
@@ -4165,6 +5300,16 @@
   }
 
   async function setupAuthAndUserManagement() {
+    applyRememberedLoginToForm();
+
+    if (loginRememberCheckbox) {
+      loginRememberCheckbox.addEventListener('change', () => {
+        if (!loginRememberCheckbox.checked) {
+          saveRememberedLogin('', '', false);
+        }
+      });
+    }
+
     if (btnToggleLoginPass && loginPasswordInput) {
       btnToggleLoginPass.addEventListener('click', () => {
         loginPasswordInput.type = loginPasswordInput.type === 'password' ? 'text' : 'password';
@@ -4187,8 +5332,12 @@
           btnLoginSubmit.textContent = '⏳ Giriş yapılıyor...';
         }
 
+        const enteredUsername = loginUsernameInput ? loginUsernameInput.value.trim() : '';
+        const enteredPassword = loginPasswordInput ? loginPasswordInput.value : '';
+        const shouldRemember = !!(loginRememberCheckbox && loginRememberCheckbox.checked);
+
         try {
-          const res = await window.authManager.loginAsync(loginUsernameInput.value, loginPasswordInput.value);
+          const res = await window.authManager.loginAsync(enteredUsername, enteredPassword);
           if (!res.ok) {
             if (loginErrorBox) {
               loginErrorBox.textContent = '⚠️ ' + res.error;
@@ -4198,7 +5347,10 @@
             return;
           }
 
-          loginPasswordInput.value = '';
+          saveRememberedLogin(enteredUsername, enteredPassword, shouldRemember);
+          if (!shouldRemember && loginPasswordInput) {
+            loginPasswordInput.value = '';
+          }
           wasSessionExpired = !!(res.expiryStatus && res.expiryStatus.expired);
           updateCloudStatusBadges();
           syncAuthUI();
@@ -4251,7 +5403,106 @@
         resetInMemoryWorkspaceState(false);
         renderFullWorkspaceUI();
         document.querySelectorAll('.modal-backdrop.active').forEach(m => m.classList.remove('active'));
+        switchAuthMode('login');
         syncAuthUI();
+      });
+    }
+
+    if (btnAuthTabLogin) btnAuthTabLogin.addEventListener('click', () => switchAuthMode('login'));
+    if (btnAuthTabRegister) btnAuthTabRegister.addEventListener('click', () => switchAuthMode('register'));
+    if (btnSwitchToRegister) btnSwitchToRegister.addEventListener('click', () => switchAuthMode('register'));
+    if (btnSwitchToLogin) btnSwitchToLogin.addEventListener('click', () => switchAuthMode('login'));
+
+    if (btnToggleRegPass && regPasswordInput) {
+      btnToggleRegPass.addEventListener('click', () => {
+        const nextType = regPasswordInput.type === 'password' ? 'text' : 'password';
+        regPasswordInput.type = nextType;
+        if (regPasswordConfirmInput) regPasswordConfirmInput.type = nextType;
+      });
+    }
+
+    if (registerForm) {
+      registerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (registerErrorBox) registerErrorBox.style.display = 'none';
+
+        const displayName = regFullnameInput ? regFullnameInput.value.trim() : '';
+        const schoolName = regSchoolInput ? regSchoolInput.value.trim() : '';
+        const email = regEmailInput ? regEmailInput.value.trim().toLowerCase() : '';
+        const password = regPasswordInput ? regPasswordInput.value : '';
+        const passwordConfirm = regPasswordConfirmInput ? regPasswordConfirmInput.value : '';
+        const shouldRemember = !!(regRememberCheckbox && regRememberCheckbox.checked);
+
+        if (password !== passwordConfirm) {
+          if (registerErrorBox) {
+            registerErrorBox.textContent = '⚠️ Girilen şifreler birbiriyle eşleşmiyor!';
+            registerErrorBox.style.display = 'block';
+          }
+          if (regPasswordConfirmInput) regPasswordConfirmInput.select();
+          return;
+        }
+
+        if (btnRegisterSubmit) {
+          btnRegisterSubmit.disabled = true;
+          btnRegisterSubmit.textContent = '⏳ Üyelik oluşturuluyor...';
+        }
+
+        try {
+          const res = await window.authManager.registerAsync({
+            displayName,
+            schoolName,
+            email,
+            password
+          });
+
+          if (!res.ok) {
+            if (registerErrorBox) {
+              registerErrorBox.textContent = '⚠️ ' + (res.error || 'Üyelik oluşturulamadı.');
+              registerErrorBox.style.display = 'block';
+            }
+            return;
+          }
+
+          saveRememberedLogin(email, password, shouldRemember);
+          registerForm.reset();
+          if (regRememberCheckbox) regRememberCheckbox.checked = true;
+          switchAuthMode('login');
+          wasSessionExpired = false;
+          updateCloudStatusBadges();
+          syncAuthUI();
+          switchTab('tab-schedule');
+          await loadActiveUserWorkspaceAsync(true);
+          showToast(
+            'Üyeliğiniz Oluşturuldu! 🎉',
+            `Hoş geldiniz ${displayName} (${schoolName}). Artık nöbet çizelgenizi hazırlayabilirsiniz.`,
+            'success'
+          );
+        } finally {
+          if (btnRegisterSubmit) {
+            btnRegisterSubmit.disabled = false;
+            btnRegisterSubmit.textContent = '✨ Üye Ol ve Giriş Yap';
+          }
+        }
+      });
+    }
+
+    if (usersSearchInput) {
+      usersSearchInput.addEventListener('input', renderUsersManagementTab);
+    }
+
+    if (btnRefreshUsers) {
+      btnRefreshUsers.addEventListener('click', async () => {
+        btnRefreshUsers.disabled = true;
+        const origHtml = btnRefreshUsers.innerHTML;
+        btnRefreshUsers.textContent = '⏳ Yükleniyor...';
+        try {
+          await window.authManager.refreshUsersAsync();
+          renderUsersManagementTab();
+          showToast('Üye Listesi Güncellendi 🔄', 'Tüm üyelerin giriş ve nöbet yazma istatistikleri yenilendi.', 'info');
+        } finally {
+          btnRefreshUsers.disabled = false;
+          btnRefreshUsers.innerHTML = origHtml;
+        }
       });
     }
 
@@ -4306,6 +5557,8 @@
         const payload = {
           username: userInputUsername.value.trim(),
           displayName: userInputDisplayName.value.trim(),
+          schoolName: userInputSchool ? userInputSchool.value.trim() : '',
+          email: userInputEmail ? userInputEmail.value.trim().toLowerCase() : '',
           password: userInputPassword.value,
           active: userInputActive.checked,
           scheduleRight: {

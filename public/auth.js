@@ -84,18 +84,44 @@
     return remHours > 0 ? `${days} gün ${remHours} sa` : `${days} gün`;
   }
 
+  function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+  }
+
+  function normalizeEmail(email) {
+    return String(email || '').trim().toLowerCase();
+  }
+
   function normalizeUser(u) {
     const isMainAdmin = u && typeof u.username === 'string' && u.username.trim().toLowerCase() === 'nebi';
     const isAdminUser = isMainAdmin || (u && u.role === 'admin');
+    const sRight = normalizeRight(u && u.scheduleRight, isAdminUser);
+    const eRight = normalizeRight(u && u.exportRight, isAdminUser);
+    const scheduleWriteCount = Math.max(
+      parseInt(u && u.scheduleWriteCount, 10) || 0,
+      parseInt(sRight.used, 10) || 0
+    );
+    const exportCount = Math.max(
+      parseInt(u && u.exportCount, 10) || 0,
+      parseInt(eRight.used, 10) || 0
+    );
     return {
       id: (u && u.id) || (isMainAdmin ? DEFAULT_ADMIN.id : 'usr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
       username: isMainAdmin ? 'nebi' : String((u && u.username) || '').trim(),
       displayName: String((u && u.displayName) || (isMainAdmin ? DEFAULT_ADMIN.displayName : (u && u.username) || '')).trim(),
+      email: normalizeEmail((u && u.email) || ''),
+      schoolName: String((u && u.schoolName) || '').trim(),
+      registeredSelf: !!(u && u.registeredSelf),
+      loginCount: Math.max(0, parseInt(u && u.loginCount, 10) || 0),
+      lastLoginAt: (u && u.lastLoginAt) || null,
+      scheduleWriteCount,
+      lastScheduleAt: (u && u.lastScheduleAt) || null,
+      exportCount,
       password: String((u && u.password) !== undefined ? u.password : (isMainAdmin ? DEFAULT_ADMIN.password : '')),
       role: isAdminUser ? 'admin' : 'user',
       active: isMainAdmin ? true : (u ? u.active !== false : true),
-      scheduleRight: normalizeRight(u && u.scheduleRight, isAdminUser),
-      exportRight: normalizeRight(u && u.exportRight, isAdminUser),
+      scheduleRight: sRight,
+      exportRight: eRight,
       accessExpiry: normalizeExpiry(u && u.accessExpiry, isAdminUser),
       createdAt: (u && u.createdAt) || new Date().toISOString()
     };
@@ -116,6 +142,10 @@
 
     isCloudMode() {
       return this.cloudMode;
+    }
+
+    formatDateTimeTR(isoStr) {
+      return formatDateTimeTR(isoStr);
     }
 
     getNowMs() {
@@ -413,6 +443,89 @@
     }
 
     // ================= ASENKRON İŞLEMLER (BULUT + YEREL DESTEKLİ) =================
+    async registerAsync(payload) {
+      const displayName = String((payload && (payload.displayName || payload.fullName)) || '').trim();
+      const schoolName = String((payload && payload.schoolName) || '').trim();
+      const email = normalizeEmail((payload && payload.email) || '');
+      const password = String((payload && payload.password) || '');
+
+      if (!displayName || displayName.length < 3) {
+        return { ok: false, error: 'Lütfen adınızı ve soyadınızı girin (en az 3 karakter).' };
+      }
+      if (!schoolName || schoolName.length < 3) {
+        return { ok: false, error: 'Lütfen okul adınızı girin (en az 3 karakter).' };
+      }
+      if (!email || !isValidEmail(email)) {
+        return { ok: false, error: 'Lütfen geçerli bir e-posta adresi girin.' };
+      }
+      if (!password || password.length < 4) {
+        return { ok: false, error: 'Şifre en az 4 karakter olmalıdır.' };
+      }
+
+      if (this.cloudMode) {
+        const res = await this.apiFetch('auth/register', {
+          method: 'POST',
+          skipAuth: true,
+          body: { displayName, schoolName, email, password }
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: (res.data && res.data.error) || 'Üyelik kaydı oluşturulamadı. Lütfen tekrar deneyin.'
+          };
+        }
+        this.setCloudToken(res.data.token);
+        this.cloudUser = normalizeUser(res.data.user);
+        return {
+          ok: true,
+          user: this.cloudUser,
+          expiryStatus: this.getExpiryStatus(this.cloudUser)
+        };
+      }
+
+      // Yerel mod üyelik kaydı
+      const users = this.loadUsersLocal();
+      const duplicate = users.some(u => {
+        const uName = String(u.username || '').trim().toLowerCase();
+        const uMail = normalizeEmail(u.email || '');
+        return uName === email || (uMail && uMail === email);
+      });
+      if (duplicate) {
+        return { ok: false, error: 'Bu e-posta adresi ile zaten bir üyelik mevcut. Giriş ekranından oturum açabilirsiniz.' };
+      }
+
+      const nowIso = new Date().toISOString();
+      const newUser = normalizeUser({
+        id: 'usr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        username: email,
+        displayName,
+        email,
+        schoolName,
+        registeredSelf: true,
+        loginCount: 1,
+        lastLoginAt: nowIso,
+        scheduleWriteCount: 0,
+        lastScheduleAt: null,
+        exportCount: 0,
+        password,
+        role: 'user',
+        active: true,
+        scheduleRight: { mode: 'unlimited', limit: 0, used: 0 },
+        exportRight: { mode: 'unlimited', limit: 0, used: 0 },
+        accessExpiry: { mode: 'unlimited', expiresAt: null },
+        createdAt: nowIso
+      });
+
+      users.push(newUser);
+      this.saveUsersLocal(users);
+      try {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, newUser.id);
+      } catch {
+        // ignore
+      }
+      return { ok: true, user: newUser, expiryStatus: this.getExpiryStatus(newUser) };
+    }
+
     async loginAsync(username, password) {
       if (this.cloudMode) {
         const res = await this.apiFetch('auth/login', {
@@ -438,20 +551,33 @@
         };
       }
 
-      // Yerel mod girişi
+      // Yerel mod girişi (Kullanıcı adı veya E-posta + giriş sayacı)
       const cleanUser = String(username || '').trim();
       const rawPass = String(password || '');
       if (!cleanUser || !rawPass) {
-        return { ok: false, error: 'Lütfen kullanıcı adı ve şifre girin.' };
+        return { ok: false, error: 'Lütfen kullanıcı adı / e-posta ve şifre girin.' };
       }
       const users = this.loadUsersLocal();
-      const found = users.find(u => u.username.toLocaleLowerCase('tr') === cleanUser.toLocaleLowerCase('tr'));
-      if (!found || found.password !== rawPass) {
-        return { ok: false, error: 'Kullanıcı adı veya şifre hatalı!' };
+      const normTr = cleanUser.toLocaleLowerCase('tr');
+      const normAscii = cleanUser.toLowerCase();
+      const idx = users.findIndex(u => {
+        const uNameTr = String(u.username || '').trim().toLocaleLowerCase('tr');
+        const uMail = normalizeEmail(u.email || '');
+        return uNameTr === normTr || uNameTr === normAscii || (uMail && uMail === normAscii);
+      });
+      if (idx === -1 || users[idx].password !== rawPass) {
+        return { ok: false, error: 'Kullanıcı adı / e-posta veya şifre hatalı!' };
       }
+      const found = users[idx];
       if (!found.active) {
         return { ok: false, error: 'Bu kullanıcı hesabı pasif durumdadır. Yönetici (nebi) ile iletişime geçin.' };
       }
+
+      found.loginCount = (parseInt(found.loginCount, 10) || 0) + 1;
+      found.lastLoginAt = new Date().toISOString();
+      users[idx] = found;
+      this.saveUsersLocal(users);
+
       try {
         sessionStorage.setItem(SESSION_STORAGE_KEY, found.id);
       } catch {
@@ -530,10 +656,29 @@
         return res.data;
       }
 
-      // Yerel mod hak tüketimi
+      // Yerel mod hak tüketimi + ömür boyu nöbet yazma / çıktı sayacı
       const current = this.getCurrentUser();
       if (!current) return { ok: false, error: 'İşlem yapabilmek için oturum açmalısınız.' };
-      if (this.isAdmin(current)) return { ok: true, unlimited: true };
+
+      const users = this.loadUsersLocal();
+      const idx = users.findIndex(u => u.id === current.id);
+      if (idx === -1) return { ok: false, error: 'Kullanıcı kaydı bulunamadı.' };
+
+      const nowIso = new Date().toISOString();
+      const applyUsageCounter = (uObj) => {
+        if (type === 'schedule') {
+          uObj.scheduleWriteCount = (parseInt(uObj.scheduleWriteCount, 10) || 0) + 1;
+          uObj.lastScheduleAt = nowIso;
+        } else {
+          uObj.exportCount = (parseInt(uObj.exportCount, 10) || 0) + 1;
+        }
+      };
+
+      if (this.isAdmin(current)) {
+        applyUsageCounter(users[idx]);
+        this.saveUsersLocal(users);
+        return { ok: true, unlimited: true };
+      }
 
       const expStatus = this.getExpiryStatus(current);
       if (expStatus.expired) {
@@ -543,10 +688,6 @@
           error: `Yetki süreniz (${expStatus.formattedDate}) dolmuştur. Hiçbir değişiklik veya işlem yapamazsınız. Süre uzatmak için ana yönetici (nebi) ile iletişime geçin.`
         };
       }
-
-      const users = this.loadUsersLocal();
-      const idx = users.findIndex(u => u.id === current.id);
-      if (idx === -1) return { ok: false, error: 'Kullanıcı kaydı bulunamadı.' };
 
       const rightProp = type === 'schedule' ? 'scheduleRight' : 'exportRight';
       const rightLabel = type === 'schedule' ? 'Yeni nöbet hazırlama' : 'Çıktı alma (PDF / Excel / Yazdır)';
@@ -558,6 +699,7 @@
       if (r.mode === 'unlimited') {
         r.used = (r.used || 0) + 1;
         users[idx][rightProp] = r;
+        applyUsageCounter(users[idx]);
         this.saveUsersLocal(users);
         return { ok: true, unlimited: true, used: r.used };
       }
@@ -567,6 +709,7 @@
       }
       r.used += 1;
       users[idx][rightProp] = r;
+      applyUsageCounter(users[idx]);
       this.saveUsersLocal(users);
       return { ok: true, unlimited: false, remaining: Math.max(0, r.limit - r.used), limit: r.limit, used: r.used };
     }
@@ -587,18 +730,32 @@
       const username = String((payload && payload.username) || '').trim();
       const password = String((payload && payload.password) || '');
       const displayName = String((payload && payload.displayName) || username).trim();
+      const email = normalizeEmail((payload && payload.email) || '');
+      const schoolName = String((payload && payload.schoolName) || '').trim();
       if (!username || username.length < 2) return { ok: false, error: 'Kullanıcı adı en az 2 karakter olmalıdır.' };
       if (/\s/.test(username)) return { ok: false, error: 'Kullanıcı adında boşluk bulunamaz.' };
+      if (email && !isValidEmail(email)) return { ok: false, error: 'Geçerli bir e-posta adresi girin.' };
       if (!password || password.length < 3) return { ok: false, error: 'Şifre en az 3 karakter olmalıdır.' };
 
       const users = this.loadUsersLocal();
       if (users.some(u => u.username.toLocaleLowerCase('tr') === username.toLocaleLowerCase('tr'))) {
         return { ok: false, error: `"${username}" kullanıcı adı zaten kayıtlı.` };
       }
+      if (email && users.some(u => normalizeEmail(u.email || '') === email || String(u.username || '').toLowerCase() === email)) {
+        return { ok: false, error: `"${email}" e-posta adresi zaten başka bir hesapta kayıtlı.` };
+      }
       const newUser = normalizeUser({
         id: 'usr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         username,
         displayName,
+        email,
+        schoolName,
+        registeredSelf: false,
+        loginCount: 0,
+        lastLoginAt: null,
+        scheduleWriteCount: 0,
+        lastScheduleAt: null,
+        exportCount: 0,
         password,
         role: 'user',
         active: payload.active !== false,
@@ -650,10 +807,28 @@
         : existing.password;
       if (nextPassword.length < 3) return { ok: false, error: 'Şifre en az 3 karakter olmalıdır.' };
 
+      let nextEmail = normalizeEmail(existing.email || '');
+      if (payload.email !== undefined) {
+        const candidateMail = normalizeEmail(payload.email || '');
+        if (candidateMail && !isValidEmail(candidateMail)) {
+          return { ok: false, error: 'Geçerli bir e-posta adresi girin.' };
+        }
+        if (candidateMail && users.some((u, i) => i !== idx && (normalizeEmail(u.email || '') === candidateMail || String(u.username || '').toLowerCase() === candidateMail))) {
+          return { ok: false, error: `"${candidateMail}" e-posta adresi başka bir hesapta kullanılıyor.` };
+        }
+        nextEmail = candidateMail;
+      }
+
+      const nextSchoolName = payload.schoolName !== undefined
+        ? String(payload.schoolName || '').trim()
+        : String(existing.schoolName || '').trim();
+
       const updated = normalizeUser({
         ...existing,
         username: nextUsername,
         displayName: payload.displayName !== undefined ? String(payload.displayName).trim() || nextUsername : existing.displayName,
+        email: nextEmail,
+        schoolName: nextSchoolName,
         password: nextPassword,
         role: isMainAdmin ? 'admin' : 'user',
         active: isMainAdmin ? true : (payload.active !== undefined ? !!payload.active : existing.active),

@@ -10,9 +10,10 @@ function getUserDataKey(userId) {
   return `user_data/${String(userId || "").replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 }
 
-function createEmptyUserData() {
+function createEmptyUserData(schoolName = "") {
   const now = new Date();
   const y = now.getFullYear();
+  const cleanSchool = String(schoolName || "").trim();
   return {
     initializedEmpty: true,
     currentYear: y,
@@ -24,13 +25,15 @@ function createEmptyUserData() {
       { id: "erkek1", title: "ERKEK PANSİYONU (1)", gender: "E" },
       { id: "erkek2", title: "ERKEK PANSİYONU (2)", gender: "E" }
     ],
+    showEtutColumn: false,
     monthlySchedules: {},
     monthlyClosedDates: {},
     monthlyDutyColumns: {},
+    monthlyShowEtut: {},
     settings: {
       instTop: "T.C.",
       instMid: "MİLLİ EĞİTİM BAKANLIĞI",
-      schoolName: "OKUL / KURUM ADI MÜDÜRLÜĞÜ",
+      schoolName: cleanSchool ? cleanSchool.toLocaleUpperCase("tr-TR") : "OKUL / KURUM ADI MÜDÜRLÜĞÜ",
       district: "",
       nobetHours: 8,
       etutHours: 4,
@@ -107,17 +110,43 @@ function isUserExpired(user) {
   return Date.parse(exp.expiresAt) <= Date.now();
 }
 
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim());
+}
+
+function normalizeEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
+
 function sanitizeUser(u) {
   if (!u) return null;
   const isAdmin = u.role === "admin" || String(u.username || "").toLowerCase() === "nebi";
+  const sRight = normalizeRight(u.scheduleRight, isAdmin);
+  const eRight = normalizeRight(u.exportRight, isAdmin);
+  const scheduleWriteCount = Math.max(
+    parseInt(u.scheduleWriteCount, 10) || 0,
+    parseInt(sRight.used, 10) || 0
+  );
+  const exportCount = Math.max(
+    parseInt(u.exportCount, 10) || 0,
+    parseInt(eRight.used, 10) || 0
+  );
   return {
     id: u.id,
     username: u.username,
     displayName: u.displayName || u.username,
+    email: normalizeEmail(u.email || ""),
+    schoolName: String(u.schoolName || "").trim(),
+    registeredSelf: !!u.registeredSelf,
+    loginCount: Math.max(0, parseInt(u.loginCount, 10) || 0),
+    lastLoginAt: u.lastLoginAt || null,
+    scheduleWriteCount,
+    lastScheduleAt: u.lastScheduleAt || null,
+    exportCount,
     role: isAdmin ? "admin" : "user",
     active: isAdmin ? true : u.active !== false,
-    scheduleRight: normalizeRight(u.scheduleRight, isAdmin),
-    exportRight: normalizeRight(u.exportRight, isAdmin),
+    scheduleRight: sRight,
+    exportRight: eRight,
     accessExpiry: normalizeExpiry(u.accessExpiry, isAdmin),
     createdAt: u.createdAt || null
   };
@@ -128,6 +157,14 @@ function buildDefaultAdmin() {
     id: "admin_nebi",
     username: "nebi",
     displayName: "Nebi (Ana Yönetici)",
+    email: "",
+    schoolName: "",
+    registeredSelf: false,
+    loginCount: 0,
+    lastLoginAt: null,
+    scheduleWriteCount: 0,
+    lastScheduleAt: null,
+    exportCount: 0,
     passwordHash: hashPassword("Nebi123."),
     role: "admin",
     active: true,
@@ -257,36 +294,137 @@ export default async (req) => {
       });
     }
 
-    // 2. Kullanıcı Girişi
-    if (route === "auth/login" && req.method === "POST") {
+    // 2. Yeni Üyelik Kaydı (Web Self-Registration)
+    if (route === "auth/register" && req.method === "POST") {
       const body = await parseJsonBody(req);
-      const username = String(body.username || "").trim();
+      const displayName = String(body.displayName || body.fullName || "").trim();
+      const schoolName = String(body.schoolName || "").trim();
+      const email = normalizeEmail(body.email || "");
       const password = String(body.password || "");
 
-      if (!username || !password) {
-        return jsonResponse({ ok: false, error: "Lütfen kullanıcı adı ve şifre girin." }, 400);
+      if (!displayName || displayName.length < 3) {
+        return jsonResponse({ ok: false, error: "Lütfen adınızı ve soyadınızı girin (en az 3 karakter)." }, 400);
+      }
+      if (!schoolName || schoolName.length < 3) {
+        return jsonResponse({ ok: false, error: "Lütfen okul adınızı girin (en az 3 karakter)." }, 400);
+      }
+      if (!email || !isValidEmail(email)) {
+        return jsonResponse({ ok: false, error: "Lütfen geçerli bir e-posta adresi girin." }, 400);
+      }
+      if (!password || password.length < 4) {
+        return jsonResponse({ ok: false, error: "Şifre en az 4 karakter olmalıdır." }, 400);
       }
 
-      const { users } = await readUsersWithEtag(store);
-      const found = users.find(u => u.username.toLocaleLowerCase("tr") === username.toLocaleLowerCase("tr"));
+      const nowIso = new Date().toISOString();
+      const res = await mutateUsersAtomic(store, (users) => {
+        const duplicate = users.some(u => {
+          const uName = String(u.username || "").trim().toLowerCase();
+          const uMail = normalizeEmail(u.email || "");
+          return uName === email || (uMail && uMail === email);
+        });
+        if (duplicate) {
+          return { error: "Bu e-posta adresi ile zaten bir üyelik mevcut. Giriş ekranından oturum açabilirsiniz.", status: 409 };
+        }
 
-      if (!found || !verifyPassword(password, found.passwordHash)) {
-        return jsonResponse({ ok: false, error: "Kullanıcı adı veya şifre hatalı!" }, 401);
+        const newUser = {
+          id: "usr_" + Date.now() + "_" + crypto.randomBytes(3).toString("hex"),
+          username: email,
+          displayName,
+          email,
+          schoolName,
+          registeredSelf: true,
+          loginCount: 1,
+          lastLoginAt: nowIso,
+          scheduleWriteCount: 0,
+          lastScheduleAt: null,
+          exportCount: 0,
+          passwordHash: hashPassword(password),
+          role: "user",
+          active: true,
+          scheduleRight: { mode: "unlimited", limit: 0, used: 0 },
+          exportRight: { mode: "unlimited", limit: 0, used: 0 },
+          accessExpiry: { mode: "unlimited", expiresAt: null },
+          createdAt: nowIso
+        };
+        users.push(newUser);
+        return { users, user: newUser };
+      });
+
+      if (res.error) {
+        return jsonResponse({ ok: false, error: res.error }, res.status || 400);
       }
 
-      if (!found.active) {
-        return jsonResponse({
-          ok: false,
-          error: "Bu kullanıcı hesabı pasif durumdadır. Yönetici (nebi) ile iletişime geçin."
-        }, 403);
+      const created = res.user;
+      await store.setJSON(getUserDataKey(created.id), createEmptyUserData(schoolName));
+
+      const token = crypto.randomBytes(32).toString("hex");
+      const sessionKey = `sessions/${sha256(token)}`;
+      await store.setJSON(sessionKey, {
+        userId: created.id,
+        username: created.username,
+        createdAt: nowIso,
+        expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString()
+      });
+
+      return jsonResponse({
+        ok: true,
+        token,
+        user: sanitizeUser(created),
+        serverTime: nowIso
+      }, 201);
+    }
+
+    // 3. Kullanıcı Girişi (Kullanıcı adı veya E-posta ile giriş + giriş sayacı)
+    if (route === "auth/login" && req.method === "POST") {
+      const body = await parseJsonBody(req);
+      const identifier = String(body.username || body.email || "").trim();
+      const password = String(body.password || "");
+
+      if (!identifier || !password) {
+        return jsonResponse({ ok: false, error: "Lütfen kullanıcı adı / e-posta ve şifre girin." }, 400);
       }
 
+      const normIdTr = identifier.toLocaleLowerCase("tr");
+      const normIdAscii = identifier.toLowerCase();
+      const nowIso = new Date().toISOString();
+
+      const loginRes = await mutateUsersAtomic(store, (users) => {
+        const idx = users.findIndex(u => {
+          const uNameTr = String(u.username || "").trim().toLocaleLowerCase("tr");
+          const uMail = normalizeEmail(u.email || "");
+          return uNameTr === normIdTr || uNameTr === normIdAscii || (uMail && uMail === normIdAscii);
+        });
+        if (idx === -1 || !verifyPassword(password, users[idx].passwordHash)) {
+          return { error: "Kullanıcı adı / e-posta veya şifre hatalı!", status: 401 };
+        }
+        if (!users[idx].active) {
+          return {
+            error: "Bu kullanıcı hesabı pasif durumdadır. Yönetici (nebi) ile iletişime geçin.",
+            status: 403
+          };
+        }
+
+        const target = users[idx];
+        const updated = {
+          ...target,
+          loginCount: (parseInt(target.loginCount, 10) || 0) + 1,
+          lastLoginAt: nowIso
+        };
+        users[idx] = updated;
+        return { users, user: updated };
+      });
+
+      if (loginRes.error) {
+        return jsonResponse({ ok: false, error: loginRes.error }, loginRes.status || 401);
+      }
+
+      const found = loginRes.user;
       const token = crypto.randomBytes(32).toString("hex");
       const sessionKey = `sessions/${sha256(token)}`;
       await store.setJSON(sessionKey, {
         userId: found.id,
         username: found.username,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
         expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString()
       });
 
@@ -294,7 +432,7 @@ export default async (req) => {
         ok: true,
         token,
         user: sanitizeUser(found),
-        serverTime: new Date().toISOString()
+        serverTime: nowIso
       });
     }
 
@@ -326,7 +464,7 @@ export default async (req) => {
       });
     }
 
-    // 5. Hak Kullanımı (Yeni Nöbet Hazırlama / Çıktı Alma)
+    // 5. Hak Kullanımı (Yeni Nöbet Hazırlama / Çıktı Alma + Ömür Boyu Kullanım Sayaçları)
     if (route === "rights/consume" && req.method === "POST") {
       const body = await parseJsonBody(req);
       const type = body.type === "export" ? "export" : (body.type === "schedule" ? "schedule" : null);
@@ -334,20 +472,35 @@ export default async (req) => {
         return jsonResponse({ ok: false, error: "Geçersiz hak türü." }, 400);
       }
 
-      if (isAdmin) {
-        return jsonResponse({
-          ok: true,
-          unlimited: true,
-          user: sanitizeUser(currentUser),
-          serverTime: new Date().toISOString()
-        });
-      }
+      const nowIso = new Date().toISOString();
 
       const res = await mutateUsersAtomic(store, (users) => {
         const idx = users.findIndex(u => u.id === currentUser.id);
         if (idx === -1) return { error: "Kullanıcı bulunamadı.", status: 404 };
 
         const target = users[idx];
+        const targetIsAdmin = target.role === "admin" || String(target.username || "").toLowerCase() === "nebi";
+        const nextStats = type === "schedule"
+          ? {
+              scheduleWriteCount: (parseInt(target.scheduleWriteCount, 10) || 0) + 1,
+              lastScheduleAt: nowIso
+            }
+          : {
+              exportCount: (parseInt(target.exportCount, 10) || 0) + 1
+            };
+
+        if (targetIsAdmin) {
+          users[idx] = { ...target, ...nextStats };
+          return {
+            users,
+            payload: {
+              ok: true,
+              unlimited: true,
+              user: sanitizeUser(users[idx])
+            }
+          };
+        }
+
         if (!target.active) {
           return { error: "Hesabınız pasif durumdadır.", status: 403 };
         }
@@ -372,7 +525,7 @@ export default async (req) => {
 
         if (r.mode === "unlimited") {
           r.used = (r.used || 0) + 1;
-          users[idx] = { ...target, [prop]: r };
+          users[idx] = { ...target, [prop]: r, ...nextStats };
           return { users, payload: { ok: true, unlimited: true, used: r.used, user: sanitizeUser(users[idx]) } };
         }
 
@@ -385,7 +538,7 @@ export default async (req) => {
         }
 
         r.used += 1;
-        users[idx] = { ...target, [prop]: r };
+        users[idx] = { ...target, [prop]: r, ...nextStats };
         const remainingAfter = Math.max(0, r.limit - r.used);
         return {
           users,
@@ -403,7 +556,7 @@ export default async (req) => {
       if (res.error) {
         return jsonResponse({ ok: false, error: res.error, expired: !!res.expired }, res.status || 403);
       }
-      return jsonResponse({ ...res.payload, serverTime: new Date().toISOString() });
+      return jsonResponse({ ...res.payload, serverTime: nowIso });
     }
 
     // 6. Kullanıcıya Özel Nöbet Verisini Yükle (Her kullanıcının verisi tamamen ayrıdır)
@@ -422,7 +575,7 @@ export default async (req) => {
 
       // Standart kullanıcı henüz veri kaydetmediyse boş nöbetçi listesi ve boş çizelge döner
       if (!saved && !isAdmin) {
-        saved = createEmptyUserData();
+        saved = createEmptyUserData(currentUser.schoolName || "");
       }
 
       return jsonResponse({
@@ -485,12 +638,17 @@ export default async (req) => {
       const username = String(body.username || "").trim();
       const password = String(body.password || "");
       const displayName = String(body.displayName || username).trim();
+      const email = normalizeEmail(body.email || "");
+      const schoolName = String(body.schoolName || "").trim();
 
       if (!username || username.length < 2) {
         return jsonResponse({ ok: false, error: "Kullanıcı adı en az 2 karakter olmalıdır." }, 400);
       }
       if (/\s/.test(username)) {
         return jsonResponse({ ok: false, error: "Kullanıcı adında boşluk bulunamaz." }, 400);
+      }
+      if (email && !isValidEmail(email)) {
+        return jsonResponse({ ok: false, error: "Geçerli bir e-posta adresi girin." }, 400);
       }
       if (!password || password.length < 3) {
         return jsonResponse({ ok: false, error: "Şifre en az 3 karakter olmalıdır." }, 400);
@@ -500,10 +658,21 @@ export default async (req) => {
         if (users.some(u => u.username.toLocaleLowerCase("tr") === username.toLocaleLowerCase("tr"))) {
           return { error: `"${username}" kullanıcı adı zaten kayıtlı.`, status: 409 };
         }
+        if (email && users.some(u => normalizeEmail(u.email || "") === email || String(u.username || "").toLowerCase() === email)) {
+          return { error: `"${email}" e-posta adresi zaten başka bir hesapta kayıtlı.`, status: 409 };
+        }
         const newUser = {
           id: "usr_" + Date.now() + "_" + crypto.randomBytes(3).toString("hex"),
           username,
           displayName: displayName || username,
+          email,
+          schoolName,
+          registeredSelf: false,
+          loginCount: 0,
+          lastLoginAt: null,
+          scheduleWriteCount: 0,
+          lastScheduleAt: null,
+          exportCount: 0,
           passwordHash: hashPassword(password),
           role: "user",
           active: body.active !== false,
@@ -522,7 +691,7 @@ export default async (req) => {
 
       // Yeni tanımlanan kullanıcı için tamamen boş ve izole veri kaydı oluştur (nöbetçi listesi boş)
       if (res.user && res.user.id) {
-        await store.setJSON(getUserDataKey(res.user.id), createEmptyUserData());
+        await store.setJSON(getUserDataKey(res.user.id), createEmptyUserData(schoolName));
       }
 
       return jsonResponse({
@@ -574,10 +743,28 @@ export default async (req) => {
           nextPasswordHash = hashPassword(rawPass);
         }
 
+        let nextEmail = normalizeEmail(existing.email || "");
+        if (body.email !== undefined) {
+          const candidateMail = normalizeEmail(body.email || "");
+          if (candidateMail && !isValidEmail(candidateMail)) {
+            return { error: "Geçerli bir e-posta adresi girin.", status: 400 };
+          }
+          if (candidateMail && users.some((u, i) => i !== idx && (normalizeEmail(u.email || "") === candidateMail || String(u.username || "").toLowerCase() === candidateMail))) {
+            return { error: `"${candidateMail}" e-posta adresi başka bir hesapta kullanılıyor.`, status: 409 };
+          }
+          nextEmail = candidateMail;
+        }
+
+        const nextSchoolName = body.schoolName !== undefined
+          ? String(body.schoolName || "").trim()
+          : String(existing.schoolName || "").trim();
+
         const updated = {
           ...existing,
           username: nextUsername,
           displayName: body.displayName !== undefined ? (String(body.displayName).trim() || nextUsername) : existing.displayName,
+          email: nextEmail,
+          schoolName: nextSchoolName,
           passwordHash: nextPasswordHash,
           role: isMainAdmin ? "admin" : "user",
           active: isMainAdmin ? true : (body.active !== undefined ? !!body.active : existing.active),
