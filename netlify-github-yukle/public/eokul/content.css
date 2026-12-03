@@ -1,0 +1,408 @@
+/* Pansiyon Nöbet — e-Okul Form Yardımcısı (İzole Panel Stilleri) */
+#pn-eokul-root {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483640;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #0f172a;
+  box-sizing: border-box;
+}
+
+#pn-eokul-root *,
+#pn-eokul-root *::before,
+#pn-eokul-root *::after {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+#pn-eokul-root .pn-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid #3730a3;
+  background: linear-gradient(135deg, #1e40af 0%, #4f46e5 100%);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(30, 64, 175, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#pn-eokul-root .pn-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(30, 64, 175, 0.45);
+}
+
+#pn-eokul-root .pn-panel {
+  width: 410px;
+  max-width: calc(100vw - 24px);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+}
+
+#pn-eokul-root .pn-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  background: linear-gradient(135deg, #1e3a8a 0%, #3730a3 100%);
+  color: #ffffff;
+}
+
+#pn-eokul-root .pn-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#pn-eokul-root .pn-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+#pn-eokul-root .pn-subtitle {
+  font-size: 11px;
+  opacity: 0.88;
+}
+
+#pn-eokul-root .pn-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#pn-eokul-root .pn-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#pn-eokul-root .pn-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+#pn-eokul-root .pn-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+#pn-eokul-root .pn-status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#pn-eokul-root .pn-status-ok {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+#pn-eokul-root .pn-status-warn {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+#pn-eokul-root .pn-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 11px;
+  background: #f8fafc;
+}
+
+#pn-eokul-root .pn-card-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e293b;
+  margin-bottom: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#pn-eokul-root .pn-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+  padding: 12px 10px;
+  border: 2px dashed #93c5fd;
+  border-radius: 9px;
+  background: #eff6ff;
+  color: #1e40af;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+#pn-eokul-root .pn-dropzone:hover,
+#pn-eokul-root .pn-dropzone.pn-drag {
+  background: #dbeafe;
+  border-color: #2563eb;
+}
+
+#pn-eokul-root .pn-dropzone strong {
+  font-size: 12.5px;
+}
+
+#pn-eokul-root .pn-dropzone small {
+  font-size: 11px;
+  color: #475569;
+}
+
+#pn-eokul-root .pn-file-meta {
+  margin-top: 7px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  font-size: 11.5px;
+  color: #334155;
+}
+
+#pn-eokul-root .pn-map-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  background: #ffffff;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+#pn-eokul-root .pn-map-table th,
+#pn-eokul-root .pn-map-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+#pn-eokul-root .pn-map-table th {
+  background: #f1f5f9;
+  font-weight: 700;
+  color: #475569;
+  font-size: 11px;
+}
+
+#pn-eokul-root .pn-select,
+#pn-eokul-root .pn-input {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 11.5px;
+}
+
+#pn-eokul-root .pn-hint {
+  margin-top: 5px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+#pn-eokul-root .pn-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+#pn-eokul-root .pn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#pn-eokul-root .pn-field label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+}
+
+#pn-eokul-root .pn-check-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
+
+#pn-eokul-root .pn-match-list {
+  max-height: 155px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+#pn-eokul-root .pn-match-item {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  font-size: 11px;
+}
+
+#pn-eokul-root .pn-match-item.pn-unmatched {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+#pn-eokul-root .pn-match-name {
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#pn-eokul-root .pn-btn-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#pn-eokul-root .pn-btn {
+  flex: 1;
+  min-width: 90px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+#pn-eokul-root .pn-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#pn-eokul-root .pn-btn-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+}
+
+#pn-eokul-root .pn-btn-success {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+#pn-eokul-root .pn-btn-warning {
+  background: #d97706;
+  color: #ffffff;
+}
+
+#pn-eokul-root .pn-btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+#pn-eokul-root .pn-btn-secondary {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+#pn-eokul-root .pn-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#pn-eokul-root .pn-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+#pn-eokul-root .pn-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #2563eb, #16a34a);
+  transition: width 0.2s ease;
+}
+
+#pn-eokul-root .pn-progress-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+  display: flex;
+  justify-content: space-between;
+}
+
+#pn-eokul-root .pn-log {
+  max-height: 115px;
+  overflow-y: auto;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+#pn-eokul-root .pn-log-ok { color: #86efac; }
+#pn-eokul-root .pn-log-warn { color: #fde047; }
+#pn-eokul-root .pn-log-err { color: #fca5a5; }
+#pn-eokul-root .pn-log-info { color: #93c5fd; }
+
+#pn-eokul-root .pn-footer-note {
+  font-size: 10.5px;
+  color: #64748b;
+  text-align: center;
+  padding-top: 2px;
+}
+
+#pn-eokul-root .pn-hidden {
+  display: none !important;
+}
